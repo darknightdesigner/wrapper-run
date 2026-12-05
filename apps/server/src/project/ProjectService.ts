@@ -626,6 +626,7 @@ export const make = Effect.gen(function* () {
         workspaceRoot,
         input.trackedFolders ?? [],
       );
+      let newlyCommitted = false;
       yield* commit(
         {
           type: "project.create",
@@ -640,12 +641,19 @@ export const make = Effect.gen(function* () {
           trackedFolders,
         },
         undefined,
-        saveProjectSettings(input.projectId, {
-          scripts: input.scripts,
-          defaultModelSelection: input.defaultModelSelection,
-        }),
+        Effect.sync(() => {
+          newlyCommitted = true;
+        }).pipe(
+          Effect.andThen(
+            saveProjectSettings(input.projectId, {
+              scripts: input.scripts,
+              defaultModelSelection: input.defaultModelSelection,
+            }),
+          ),
+        ),
       );
       if (
+        newlyCommitted &&
         input.initializeGit !== false &&
         !trackedFolders.some((folder) => folder.discovered === true)
       ) {

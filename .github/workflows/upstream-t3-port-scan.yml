@@ -16,15 +16,23 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout wrapper-run
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          node-version: "24"
+          fetch-depth: 0
 
+      - name: Setup CI dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter . --filter @t3tools/shared
+
+      - name: Configure upstream remote
+        run: |
+          git remote add upstream https://github.com/pingdotgg/t3code.git || git remote set-url upstream https://github.com/pingdotgg/t3code.git
+
+      # Read-only daily triage scan: durable cursor updates (`--record-log`) land through reviewed port PRs per ADR-0053.
       - name: Run deterministic upstream T3 port scan
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -34,7 +42,7 @@ jobs:
           cat upstream-port-report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload scan report artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: upstream-t3-port-report
           path: upstream-port-report.md

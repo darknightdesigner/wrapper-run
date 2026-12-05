@@ -20,7 +20,6 @@ export const DEFAULT_HEAVY_MEDIA_GITIGNORE = [
   "*.m4v",
   "*.wmv",
   "*.flv",
-  "*.mts",
   "*.m2ts",
   "*.r3d",
   "*.braw",
@@ -67,6 +66,14 @@ export const DEFAULT_HEAVY_MEDIA_GITIGNORE = [
   "High Quality Media/",
   "Proxy Media/",
   "",
+  "# Dependencies and build outputs",
+  "node_modules/",
+  ".venv/",
+  "dist/",
+  "build/",
+  ".next/",
+  ".turbo/",
+  "",
   "# OS metadata",
   ".DS_Store",
   "Thumbs.db",
@@ -86,9 +93,15 @@ export type QuietGitInitResult =
         | "missing-directory"
         | "unsafe-root"
         | "contains-nested-repo"
+        | "probe-failed"
         | "git-unavailable"
         | "init-failed";
     };
+
+const DEFAULT_GITIGNORE_MARKER =
+  "# Heavy media and render caches (ignored by default so undo snapshots and worktrees stay fast)";
+
+const isNotGitRepositoryError = (stderr: string) => /not a git repository/i.test(stderr);
 
 const isMissingIdentityError = (stderr: string) =>
   /identity unknown|tell me who you are|no (name|email) was given/i.test(stderr);
@@ -103,7 +116,10 @@ export const makeEnsureQuietGitRepository = Effect.gen(function* () {
   const path = yield* Path.Path;
   const processRunner = yield* ProcessRunner.ProcessRunner;
   const platform = yield* HostProcess.Platform;
-  const env = unsetInheritedRepositoryEnv(process.env, platform);
+  const env = {
+    ...unsetInheritedRepositoryEnv(process.env, platform),
+    LC_ALL: "C",
+  };
 
   const realPath = (target: string) => fileSystem.realPath(target).pipe(Effect.option);
 
@@ -120,6 +136,46 @@ export const makeEnsureQuietGitRepository = Effect.gen(function* () {
   });
 
   const unsafeRoots = yield* resolveUnsafeRoots;
+
+  const exists = (target: string) =>
+    fileSystem.exists(target).pipe(Effect.orElseSucceed(() => false));
+
+  const isBareRepoDir = Effect.fnUntraced(function* (dir: string) {
+    const [hasHead, hasObjects, hasRefs] = yield* Effect.all([
+      exists(path.join(dir, "HEAD")),
+      exists(path.join(dir, "objects")),
+      exists(path.join(dir, "refs")),
+    ]);
+    return hasHead && hasObjects && hasRefs;
+  });
+
+  const hasNestedGitRepo = Effect.fnUntraced(function* (rootDir: string, maxDepth: number) {
+    const queue: Array<{ readonly dir: string; readonly depth: number }> = [
+      { dir: rootDir, depth: 1 },
+    ];
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (current === undefined || current.depth > maxDepth) continue;
+      const entries = yield* fileSystem
+        .readDirectory(current.dir)
+        .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+      for (const entry of entries) {
+        if (entry === ".git" || entry === "node_modules") continue;
+        const childPath = path.join(current.dir, entry);
+        const childStat = yield* fileSystem
+          .stat(childPath)
+          .pipe(Effect.orElseSucceed(() => undefined));
+        if (childStat === undefined || childStat.type !== "Directory") continue;
+        if ((yield* exists(path.join(childPath, ".git"))) || (yield* isBareRepoDir(childPath))) {
+          return true;
+        }
+        if (current.depth < maxDepth) {
+          queue.push({ dir: childPath, depth: current.depth + 1 });
+        }
+      }
+    }
+    return false;
+  });
 
   const runGit = (cwd: string, args: ReadonlyArray<string>, timeout = 15_000) =>
     processRunner.run({
@@ -145,37 +201,37 @@ export const makeEnsureQuietGitRepository = Effect.gen(function* () {
       return { status: "skipped", reason: "unsafe-root" };
     }
 
-    const dotGitExists = yield* fileSystem
-      .exists(path.join(resolvedRoot, ".git"))
-      .pipe(Effect.orElseSucceed(() => false));
+    const dotGitExists = yield* exists(path.join(resolvedRoot, ".git"));
     if (dotGitExists) {
       return { status: "existing-repo" };
     }
 
-    const insideRepo = yield* runGit(resolvedRoot, ["rev-parse", "--show-toplevel"], 5_000).pipe(
-      Effect.map((result) =>
-        result.code === 0 && !result.timedOut ? ("existing" as const) : ("plain" as const),
-      ),
+    const insideRepo = yield* runGit(resolvedRoot, ["rev-parse", "--git-dir"], 5_000).pipe(
+      Effect.map((result) => {
+        if (result.timedOut) return "probe-failed" as const;
+        if (result.code === 0) return "existing" as const;
+        if (result.code === 128 && isNotGitRepositoryError(result.stderr)) {
+          return "plain" as const;
+        }
+        return "probe-failed" as const;
+      }),
       Effect.orElseSucceed(() => "unavailable" as const),
     );
     if (insideRepo === "unavailable") {
       return { status: "skipped", reason: "git-unavailable" };
     }
+    if (insideRepo === "probe-failed") {
+      yield* Effect.logWarning("Quiet git probe failed for project folder", {
+        workspaceRoot: resolvedRoot,
+      });
+      return { status: "skipped", reason: "probe-failed" };
+    }
     if (insideRepo === "existing") {
       return { status: "existing-repo" };
     }
 
-    const entries = yield* fileSystem
-      .readDirectory(resolvedRoot)
-      .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
-    for (const entry of entries) {
-      if (entry.startsWith(".") || entry === "node_modules") continue;
-      const childGit = yield* fileSystem
-        .exists(path.join(resolvedRoot, entry, ".git"))
-        .pipe(Effect.orElseSucceed(() => false));
-      if (childGit) {
-        return { status: "skipped", reason: "contains-nested-repo" };
-      }
+    if (yield* hasNestedGitRepo(resolvedRoot, 2)) {
+      return { status: "skipped", reason: "contains-nested-repo" };
     }
 
     const defaultBranch = yield* runGit(
@@ -218,6 +274,20 @@ export const makeEnsureQuietGitRepository = Effect.gen(function* () {
           Effect.as(true),
           Effect.orElseSucceed(() => false),
         );
+    } else {
+      const existingIgnore = yield* fileSystem
+        .readFileString(gitignorePath)
+        .pipe(Effect.orElseSucceed(() => undefined));
+      if (existingIgnore !== undefined && !existingIgnore.includes(DEFAULT_GITIGNORE_MARKER)) {
+        const separator =
+          existingIgnore.length === 0 ? "" : existingIgnore.endsWith("\n") ? "\n" : "\n\n";
+        yield* fileSystem
+          .writeFileString(
+            gitignorePath,
+            `${existingIgnore}${separator}${DEFAULT_HEAVY_MEDIA_GITIGNORE}`,
+          )
+          .pipe(Effect.orElseSucceed(() => undefined));
+      }
     }
 
     const staged = yield* runGit(
@@ -229,6 +299,9 @@ export const makeEnsureQuietGitRepository = Effect.gen(function* () {
       Effect.orElseSucceed(() => false),
     );
     if (!staged) {
+      yield* Effect.logWarning("Quiet git staging failed for project folder", {
+        workspaceRoot: resolvedRoot,
+      });
       return { status: "initialized", createdGitignore, initialCommitCreated: false };
     }
 
@@ -259,6 +332,9 @@ export const makeEnsureQuietGitRepository = Effect.gen(function* () {
       }
     }
 
+    yield* Effect.logWarning("Quiet git baseline commit failed for project folder", {
+      workspaceRoot: resolvedRoot,
+    });
     return { status: "initialized", createdGitignore, initialCommitCreated: false };
   });
 });

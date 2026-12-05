@@ -43,7 +43,7 @@ interface PathRule {
 
 const normalizePath = (filePath: string) => filePath.replaceAll("\\", "/").replace(/^\.\//, "");
 
-const PROVIDER_PATTERNS: ReadonlyArray<(p: string) => boolean> = [
+const SUPPORTED_PROVIDER_PATTERNS: ReadonlyArray<(p: string) => boolean> = [
   (p) => p.startsWith("apps/server/src/provider/"),
   (p) => p.startsWith("apps/server/src/orchestration-v2/Adapters/"),
   (p) => p.startsWith("packages/provider-core/"),
@@ -54,12 +54,39 @@ const PROVIDER_PATTERNS: ReadonlyArray<(p: string) => boolean> = [
   (p) => p.startsWith("packages/effect-codex-app-server/"),
 ];
 
+const UNSUPPORTED_PROVIDER_PREFIXES: ReadonlyArray<string> = [
+  "packages/provider-opencode/",
+  "packages/provider-pi/",
+  "packages/provider-cursor/",
+  "packages/provider-muse/",
+  "packages/provider-kiro/",
+  "packages/provider-fx/",
+];
+
+const isSupportedProviderPath = (p: string) =>
+  SUPPORTED_PROVIDER_PATTERNS.some((predicate) => predicate(p));
+
+const isUnsupportedProviderPath = (p: string) =>
+  UNSUPPORTED_PROVIDER_PREFIXES.some((prefix) => p.startsWith(prefix));
+
+const isUnknownProviderPackagePath = (p: string) =>
+  /^packages\/provider-[^/]+\//.test(p) &&
+  !isSupportedProviderPath(p) &&
+  !isUnsupportedProviderPath(p);
+
 const MEDIUM_RISK_RULES: ReadonlyArray<PathRule> = [
   {
     id: "medium-risk:generated-protocol-schema",
-    reason: "Touches generated protocol schemas or schema generators; review separately",
+    reason: "Touches generated provider protocol schemas or schema generators; review separately",
     matches: (p) =>
-      /(^|\/)_generated\//.test(p) || /^packages\/effect-(acp|codex-app-server)\/scripts\//.test(p),
+      isSupportedProviderPath(p) &&
+      (/(^|\/)_generated\//.test(p) ||
+        /^packages\/effect-(acp|codex-app-server)\/scripts\//.test(p)),
+  },
+  {
+    id: "medium-risk:unknown-provider-package",
+    reason: "Touches an unclassified upstream provider package; review whether Wrapper supports it",
+    matches: isUnknownProviderPackagePath,
   },
 ];
 
@@ -68,7 +95,7 @@ const HIGH_RISK_RULES: ReadonlyArray<PathRule> = [
     id: "high-risk:auth",
     reason: "Touches authentication, sign-in, desktop identity, or relay auth",
     matches: (p) =>
-      /(^|\/)(auth|clerk|workos)(\/|$)/i.test(p) ||
+      /(^|\/)(auth|clerk|workos)(\/|\.|[-_]|$)/i.test(p) ||
       /(Auth|Clerk|Workos|WorkOS|DesktopAppIdentity|DesktopDeepLinks)/.test(p) ||
       p.startsWith("apps/relay/") ||
       p.startsWith("infra/relay/"),
@@ -112,13 +139,14 @@ const HIGH_RISK_RULES: ReadonlyArray<PathRule> = [
 const SKIP_RULES: ReadonlyArray<PathRule> = [
   {
     id: "skip:ui-design-system",
-    reason: "Touches Wrapper-owned UI SDK primitives, styles, branding, or web shell",
+    reason: "Touches Wrapper-owned UI SDK primitives, styles, branding, or web auth shell",
     matches: (p) =>
       p.startsWith("apps/web/src/components/ui/") ||
       p === "apps/web/src/index.css" ||
       p === "apps/web/src/branding.ts" ||
       p.startsWith("apps/web/src/cloud/") ||
       p.startsWith("apps/web/src/components/auth/") ||
+      p.startsWith("apps/web/src/components/clerk/") ||
       p === "apps/web/vite.config.ts",
   },
   {
@@ -135,13 +163,7 @@ const SKIP_RULES: ReadonlyArray<PathRule> = [
   {
     id: "skip:unsupported-provider",
     reason: "Touches an upstream provider package not supported by Wrapper",
-    matches: (p) =>
-      p.startsWith("packages/provider-opencode/") ||
-      p.startsWith("packages/provider-pi/") ||
-      p.startsWith("packages/provider-cursor/") ||
-      p.startsWith("packages/provider-muse/") ||
-      p.startsWith("packages/provider-kiro/") ||
-      p.startsWith("packages/provider-fx/"),
+    matches: isUnsupportedProviderPath,
   },
   {
     id: "skip:web-screens",
@@ -152,10 +174,10 @@ const SKIP_RULES: ReadonlyArray<PathRule> = [
 
 export function isProviderPath(filePath: string): boolean {
   const normalized = normalizePath(filePath);
-  return PROVIDER_PATTERNS.some((predicate) => predicate(normalized));
+  return isSupportedProviderPath(normalized) || isUnknownProviderPackagePath(normalized);
 }
 
-/** Deterministic risk classifier per ADR-0053; mixed provider + UI commits promote to high risk. */
+/** Deterministic risk classifier per ADR-0053; mixed provider + skipped commits promote to high risk. */
 export function classifyPaths(files: ReadonlyArray<string>): CommitClassification {
   const normalized = files.map(normalizePath).filter((p) => p.length > 0);
   if (normalized.length === 0) {
@@ -178,17 +200,6 @@ export function classifyPaths(files: ReadonlyArray<string>): CommitClassificatio
   let hasNonProviderNonSkip = false;
 
   for (const filePath of normalized) {
-    let matchedHigh = false;
-    for (const rule of HIGH_RISK_RULES) {
-      if (rule.matches(filePath)) {
-        matchedHigh = true;
-        hasHighRisk = true;
-        matchedRuleIds.add(rule.id);
-        reasons.add(rule.reason);
-      }
-    }
-    if (matchedHigh) continue;
-
     let matchedSkip = false;
     for (const rule of SKIP_RULES) {
       if (rule.matches(filePath)) {
@@ -200,6 +211,17 @@ export function classifyPaths(files: ReadonlyArray<string>): CommitClassificatio
       }
     }
     if (matchedSkip) continue;
+
+    let matchedHigh = false;
+    for (const rule of HIGH_RISK_RULES) {
+      if (rule.matches(filePath)) {
+        matchedHigh = true;
+        hasHighRisk = true;
+        matchedRuleIds.add(rule.id);
+        reasons.add(rule.reason);
+      }
+    }
+    if (matchedHigh) continue;
 
     for (const rule of MEDIUM_RISK_RULES) {
       if (rule.matches(filePath)) {
@@ -217,7 +239,7 @@ export function classifyPaths(files: ReadonlyArray<string>): CommitClassificatio
   if (hasHighRisk) {
     return {
       risk: "high",
-      recommendedAction: touchesProvider ? "review-pr" : "skip",
+      recommendedAction: "review-pr",
       touchesProvider,
       matchedRules: [...matchedRuleIds],
       reasons: [...reasons],
@@ -225,8 +247,10 @@ export function classifyPaths(files: ReadonlyArray<string>): CommitClassificatio
   }
 
   if (touchesProvider && hasSkipped) {
-    matchedRuleIds.add("high-risk:mixed-provider-and-ui");
-    reasons.add("Touches both provider runtime and skipped UI/surface paths; needs manual split");
+    matchedRuleIds.add("high-risk:mixed-provider-and-skipped");
+    reasons.add(
+      "Touches both supported provider runtime and skipped UI, non-fork, or unsupported-provider paths; needs manual split",
+    );
     return {
       risk: "high",
       recommendedAction: "review-pr",
@@ -296,8 +320,11 @@ export function formatPortReportMarkdown(report: PortRunReport): string {
   const portCandidates = report.commits.filter(
     (c) => c.classification.recommendedAction === "port-pr",
   );
-  const reviewCandidates = report.commits.filter(
-    (c) => c.classification.recommendedAction === "review-pr",
+  const providerReviewCandidates = report.commits.filter(
+    (c) => c.classification.recommendedAction === "review-pr" && c.classification.touchesProvider,
+  );
+  const highRiskTriageCandidates = report.commits.filter(
+    (c) => c.classification.recommendedAction === "review-pr" && !c.classification.touchesProvider,
   );
   const skipped = report.commits.filter((c) => c.classification.recommendedAction === "skip");
 
@@ -308,11 +335,12 @@ export function formatPortReportMarkdown(report: PortRunReport): string {
     `- Range: \`${report.baseSha.slice(0, 9)}..${report.headSha.slice(0, 9)}\``,
     `- Total commits scanned: **${report.commits.length}**${
       report.truncated && report.totalAvailable !== undefined
-        ? ` (truncated: ${report.totalAvailable} available; re-run with higher \`--max\` or advance in batches)`
+        ? ` (truncated: ${report.totalAvailable} available; advance in batches with \`--base ${report.headSha}\`)`
         : ""
     }`,
     `- Low-risk provider port candidates (\`port-pr\`): **${portCandidates.length}**`,
-    `- Provider-adjacent review candidates (\`review-pr\`): **${reviewCandidates.length}**`,
+    `- Provider-adjacent review candidates (\`review-pr\`): **${providerReviewCandidates.length}**`,
+    `- High-risk non-provider triage (\`review-pr\`): **${highRiskTriageCandidates.length}**`,
     `- Skipped (\`skip\`): **${skipped.length}**`,
     "",
   ];
@@ -337,8 +365,9 @@ export function formatPortReportMarkdown(report: PortRunReport): string {
     lines.push("");
   };
 
-  renderSection("Port Candidates (Low-Risk Provider Fixes)", portCandidates);
-  renderSection("Review Candidates (High/Medium Risk Touching Provider)", reviewCandidates);
+  renderSection("Port Candidates (Low-Risk Supported Provider Fixes)", portCandidates);
+  renderSection("Review Candidates (Provider-Adjacent)", providerReviewCandidates);
+  renderSection("High-Risk Upstream Changes (Non-Provider Triage)", highRiskTriageCandidates);
   renderSection("Skipped Commits", skipped);
 
   return lines.join("\n");

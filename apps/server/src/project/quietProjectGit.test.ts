@@ -42,6 +42,12 @@ it.layer(testLayer)("quietProjectGit", (it) => {
 
         yield* fs.writeFileString(path.join(dir, "notes.md"), "# Episode 1\n");
         yield* fs.writeFileString(path.join(dir, "script.ts"), "export const x = 1;\n");
+        yield* fs.writeFileString(path.join(dir, "module.mts"), "export const y = 2;\n");
+        yield* fs.makeDirectory(path.join(dir, "node_modules", "pkg"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(dir, "node_modules", "pkg", "index.js"),
+          "module.exports = 1;\n",
+        );
         yield* fs.writeFileString(path.join(dir, "raw-footage.mp4"), "fake-video-bytes");
         yield* fs.writeFileString(path.join(dir, "voiceover.wav"), "fake-audio-bytes");
 
@@ -58,7 +64,7 @@ it.layer(testLayer)("quietProjectGit", (it) => {
         const tracked = yield* git(dir, ["ls-files"]);
         assert.equal(tracked.code, 0);
         const trackedFiles = tracked.stdout.trim().split("\n").filter(Boolean).toSorted();
-        assert.deepStrictEqual(trackedFiles, [".gitignore", "notes.md", "script.ts"]);
+        assert.deepStrictEqual(trackedFiles, [".gitignore", "module.mts", "notes.md", "script.ts"]);
 
         const status = yield* git(dir, ["status", "--porcelain"]);
         assert.equal(status.stdout.trim(), "");
@@ -98,21 +104,44 @@ it.layer(testLayer)("quietProjectGit", (it) => {
     }),
   );
 
-  it.effect("preserves an existing .gitignore when initializing a plain folder", () =>
+  it.effect(
+    "preserves an existing .gitignore while appending heavy-media defaults before committing",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const ensureQuietGit = yield* makeEnsureQuietGitRepository;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "quiet-git-keep-ignore-" });
+        yield* fs.writeFileString(path.join(dir, ".gitignore"), "my-custom-output/\n");
+        yield* fs.writeFileString(path.join(dir, "clip.mp4"), "video-bytes");
+        yield* fs.writeFileString(path.join(dir, "keep.txt"), "hello\n");
+
+        const result = yield* ensureQuietGit(dir);
+        assert.deepStrictEqual(result, {
+          status: "initialized",
+          createdGitignore: false,
+          initialCommitCreated: true,
+        });
+        const mergedIgnore = yield* fs.readFileString(path.join(dir, ".gitignore"));
+        assert.isTrue(mergedIgnore.startsWith("my-custom-output/\n"));
+        assert.include(mergedIgnore, "*.mp4");
+
+        const tracked = yield* git(dir, ["ls-files"]);
+        const trackedFiles = tracked.stdout.trim().split("\n").filter(Boolean).toSorted();
+        assert.deepStrictEqual(trackedFiles, [".gitignore", "keep.txt"]);
+      }),
+  );
+
+  it.effect("treats bare repositories as existing repos", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
       const ensureQuietGit = yield* makeEnsureQuietGitRepository;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "quiet-git-keep-ignore-" });
-      yield* fs.writeFileString(path.join(dir, ".gitignore"), "my-custom-output/\n");
+      const bareDir = yield* fs.makeTempDirectoryScoped({ prefix: "quiet-git-bare-" });
+      const init = yield* git(bareDir, ["init", "--bare", "--quiet"]);
+      assert.equal(init.code, 0);
 
-      const result = yield* ensureQuietGit(dir);
-      assert.deepStrictEqual(result, {
-        status: "initialized",
-        createdGitignore: false,
-        initialCommitCreated: true,
-      });
-      assert.equal(yield* fs.readFileString(path.join(dir, ".gitignore")), "my-custom-output/\n");
+      const result = yield* ensureQuietGit(bareDir);
+      assert.deepStrictEqual(result, { status: "existing-repo" });
     }),
   );
 
@@ -124,15 +153,15 @@ it.layer(testLayer)("quietProjectGit", (it) => {
     }),
   );
 
-  it.effect("skips multi-repo container folders that already contain nested git repos", () =>
+  it.effect("skips multi-repo container folders including depth-2 nested git repos", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const ensureQuietGit = yield* makeEnsureQuietGitRepository;
       const container = yield* fs.makeTempDirectoryScoped({ prefix: "quiet-git-container-" });
-      const childRepo = path.join(container, "service-a");
-      yield* fs.makeDirectory(childRepo, { recursive: true });
-      const init = yield* git(childRepo, ["init", "--quiet"]);
+      const nestedRepo = path.join(container, "packages", "service-a");
+      yield* fs.makeDirectory(nestedRepo, { recursive: true });
+      const init = yield* git(nestedRepo, ["init", "--quiet"]);
       assert.equal(init.code, 0);
 
       const result = yield* ensureQuietGit(container);

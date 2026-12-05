@@ -14,15 +14,24 @@ describe("upstream-t3-port classifier", () => {
     assert.equal(result.touchesProvider, true);
   });
 
-  it("skips unsupported upstream provider packages", () => {
+  it("skips unsupported upstream provider packages including permission tests", () => {
     const result = classifyPaths([
       "packages/provider-opencode/src/server/adapter.ts",
+      "packages/provider-opencode/src/server/OpenCodeRuntime.permissions.test.ts",
       "packages/provider-pi/src/server/PiRuntime.ts",
     ]);
     assert.equal(result.risk, "skip");
     assert.equal(result.recommendedAction, "skip");
     assert.equal(result.touchesProvider, false);
     assert.include(result.matchedRules, "skip:unsupported-provider");
+  });
+
+  it("flags unknown upstream provider packages for review instead of silently skipping", () => {
+    const result = classifyPaths(["packages/provider-claude/src/server/ClaudeRuntime.ts"]);
+    assert.equal(result.risk, "medium");
+    assert.equal(result.recommendedAction, "review-pr");
+    assert.equal(result.touchesProvider, true);
+    assert.include(result.matchedRules, "medium-risk:unknown-provider-package");
   });
 
   it("promotes generated protocol schema bumps to medium risk review-pr", () => {
@@ -48,14 +57,12 @@ describe("upstream-t3-port classifier", () => {
     assert.include(result.matchedRules, "high-risk:orchestration");
   });
 
-  it("always classifies auth, permissions, orchestration, contracts, and database as high risk", () => {
+  it("always classifies auth, permissions, orchestration, contracts, and database as high risk review-pr", () => {
     const cases: ReadonlyArray<readonly [string, string]> = [
       ["apps/server/src/auth/session.ts", "high-risk:auth"],
+      ["packages/provider-acp-registry/src/server/auth.ts", "high-risk:auth"],
       ["apps/server/src/policy/managedProviders.ts", "high-risk:permissions"],
-      [
-        "packages/provider-opencode/src/server/OpenCodeRuntime.permissions.test.ts",
-        "high-risk:permissions",
-      ],
+      ["packages/provider-core/src/server/permissions.ts", "high-risk:permissions"],
       ["apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts", "high-risk:orchestration"],
       ["packages/contracts/src/providerRuntime.ts", "high-risk:contracts"],
       ["apps/server/src/persistence/Migrations/020_example.ts", "high-risk:database"],
@@ -64,6 +71,7 @@ describe("upstream-t3-port classifier", () => {
     for (const [filePath, expectedRule] of cases) {
       const result = classifyPaths([filePath]);
       assert.equal(result.risk, "high", `Expected high risk for ${filePath}`);
+      assert.equal(result.recommendedAction, "review-pr", `Expected review-pr for ${filePath}`);
       assert.include(result.matchedRules, expectedRule);
     }
   });
@@ -78,9 +86,11 @@ describe("upstream-t3-port classifier", () => {
     assert.equal(result.touchesProvider, true);
   });
 
-  it("skips web UI screens, UI primitives, marketing, and mobile changes", () => {
+  it("skips web UI screens, UI primitives, Clerk web auth, marketing, and mobile changes", () => {
     const result = classifyPaths([
       "apps/web/src/components/ui/dialog.tsx",
+      "apps/web/src/components/auth/SignIn.tsx",
+      "apps/web/src/components/clerk/ClerkProvider.tsx",
       "apps/web/src/components/ChatView.tsx",
       "apps/marketing/src/App.tsx",
       "apps/mobile-nitro/src/features/home/HomeScreen.tsx",
@@ -90,14 +100,14 @@ describe("upstream-t3-port classifier", () => {
     assert.equal(result.touchesProvider, false);
   });
 
-  it("promotes mixed provider + UI commits to high risk so nothing is silently skipped", () => {
+  it("promotes mixed provider + skipped commits to high risk so nothing is silently skipped", () => {
     const result = classifyPaths([
       "apps/server/src/provider/claudeUsageLimits.ts",
       "apps/web/src/components/usage/UsagePage.tsx",
     ]);
     assert.equal(result.risk, "high");
     assert.equal(result.recommendedAction, "review-pr");
-    assert.include(result.matchedRules, "high-risk:mixed-provider-and-ui");
+    assert.include(result.matchedRules, "high-risk:mixed-provider-and-skipped");
   });
 
   it("formats a structured markdown report with truncation and apply tags", () => {

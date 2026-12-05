@@ -5,18 +5,18 @@ This directory tracks daily upstream scans and selective provider ports from `pi
 ## Rules
 
 1. **Deterministic risk classification:** Risk is assigned by code in `scripts/upstream-t3-port/classifier.ts`, never by an agent's subjective judgment.
-   - **High risk (`high`):** Auth, permissions/policy, server orchestration core (including `orchestration-v2/Adapters/`, surfaced as `review-pr`), shared contracts, persistence/migrations, and root build/release manifests or workflows.
-   - **Medium risk (`medium` / `review-pr`):** Supported provider changes that touch generated protocol schemas (`_generated/`, `effect-acp`/`effect-codex-app-server` generators) or other non-high-risk server/shared files.
+   - **Skip (`skip`):** Wrapper-owned web UI screens, UI SDK primitives, branding, Clerk web auth UI (`apps/web/src/components/auth/`, `apps/web/src/components/clerk/`), marketing, mobile (`apps/mobile/`, `apps/mobile-nitro/`), upstream docs, and unsupported-only upstream provider packages (`provider-opencode`, `provider-pi`, `provider-cursor`, `provider-muse`, `provider-kiro`, `provider-fx`).
+   - **High risk (`high` / `review-pr`):** Server/provider authentication (`apps/server/src/auth/`, `packages/provider-acp-registry/src/server/auth.ts`, relay auth), permissions/policy, server orchestration core (including `orchestration-v2/Adapters/`), shared contracts, persistence/migrations, and root build/release manifests or workflows.
+   - **Medium risk (`medium` / `review-pr`):** Supported provider changes touching generated protocol schemas (`_generated/`, `effect-acp`/`effect-codex-app-server` generators), newly introduced unclassified `packages/provider-*` packages, or supported provider changes alongside non-high-risk server/shared files.
    - **Low risk (`low` / `port-pr`):** Changes scoped strictly to supported provider paths (`apps/server/src/provider/`, `packages/provider-core/`, `packages/provider-acp/`, `packages/provider-acp-registry/`, `packages/provider-testing/`, `packages/effect-acp/`, `packages/effect-codex-app-server/`).
-   - **Skip (`skip`):** Web UI screens, UI SDK primitives, branding, marketing, mobile, unsupported upstream providers (`provider-opencode`, `provider-pi`, `provider-cursor`, `provider-muse`, `provider-kiro`, `provider-fx`), and Clerk auth files.
-   - **Mixed provider + UI:** Automatically promoted to `high` so provider fixes are never silently dropped or mixed with UI regressions.
+   - **Mixed supported provider + skipped paths:** Automatically promoted to `high` (`review-pr`) so provider fixes are never silently dropped or mixed with UI regressions.
 2. **PRs only at first:** Every port opens a pull request for human review. Auto-merge stays disabled until a narrow category is measured safe over time.
 3. **Skill governance:** `.agents/skills/upstream-t3-port/SKILL.md` changes only through reviewed pull requests.
-4. **Full audit trail:** Each run appends a JSON summary line to `docs/upstream-ports/log.jsonl`, writes a readable Markdown summary to `docs/upstream-ports/runs/YYYY-MM-DD.md`, and advances `docs/upstream-ports/state.json`.
+4. **Read-only scans vs durable audit runs:** Running `scan.ts` without `--record-log` (including the daily GitHub Actions triage workflow) is strictly read-only and does not modify `log.jsonl`, `runs/`, or `state.json`. Durable audit updates happen inside a reviewed port PR by running `scan.ts --record-log` per `.agents/skills/upstream-t3-port/SKILL.md`, which appends a JSON summary line to `docs/upstream-ports/log.jsonl`, writes a non-overwriting Markdown report under `docs/upstream-ports/runs/`, and advances `docs/upstream-ports/state.json`.
 
-## Running locally
+## Running read-only scans locally
 
 ```bash
 node scripts/upstream-t3-port/scan.ts --markdown
-node scripts/upstream-t3-port/scan.ts --json --max 50
+node scripts/upstream-t3-port/scan.ts --json --max 500
 ```
