@@ -310,6 +310,21 @@ type SelectPopupProps = Omit<UiSdkProps<typeof SelectContentPrimitive>, "anchor"
   finalFocus?: CompatFinalFocus;
 };
 
+function toSelectFinalFocusCallback(
+  focus: CompatFinalFocus,
+): ((closeType: string) => HTMLElement | boolean | null | undefined) | undefined {
+  if (focus === undefined) return undefined;
+  if (typeof focus === "function") return focus;
+  if (focus === false || focus === "none" || focus === null) return () => false;
+  if (focus === true || focus === "trigger") return () => true;
+  if (typeof focus === "string") {
+    return () =>
+      typeof document !== "undefined" ? document.querySelector<HTMLElement>(focus) : null;
+  }
+  if ("current" in focus) return () => focus.current ?? false;
+  return () => focus;
+}
+
 function SelectPopup({
   className,
   children,
@@ -326,12 +341,7 @@ function SelectPopup({
   ...props
 }: SelectPopupProps) {
   const finalFocusTracker = use(FinalFocusTrackerContext);
-  useCompatFinalFocus(
-    typeof finalFocus === "object" && finalFocus !== null && "current" in finalFocus
-      ? () => finalFocus.current ?? false
-      : finalFocus,
-    finalFocusTracker,
-  );
+  useCompatFinalFocus(toSelectFinalFocusCallback(finalFocus), finalFocusTracker);
   const primitiveProps = definedProps({
     ...props,
     align,
