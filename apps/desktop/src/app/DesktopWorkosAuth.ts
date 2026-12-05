@@ -155,26 +155,33 @@ export function withOfflineCachedSession(
   storage: Pick<TokenStorage, "getSession" | "clearSession">,
   parseTokenClaims: Pick<AuthKitCore, "parseTokenClaims">["parseTokenClaims"],
 ): SessionManager {
-  let signOutEpoch = 0;
+  let sessionEpoch = 0;
+  let lastTransitionWasSignOut = false;
+
+  const handleStaleRead = (): AuthResult => {
+    if (lastTransitionWasSignOut) {
+      storage.clearSession();
+      return { user: null };
+    }
+    return readCachedAuthResult(storage, parseTokenClaims) ?? { user: null };
+  };
 
   return {
     ...manager,
     async getUser(): Promise<AuthResult> {
-      const startEpoch = signOutEpoch;
+      const startEpoch = sessionEpoch;
       try {
         const live = await manager.getUser();
-        if (signOutEpoch !== startEpoch) {
-          storage.clearSession();
-          return { user: null };
+        if (sessionEpoch !== startEpoch) {
+          return handleStaleRead();
         }
         if (live.user !== null) {
           return live;
         }
         return readCachedAuthResult(storage, parseTokenClaims) ?? live;
       } catch (error) {
-        if (signOutEpoch !== startEpoch) {
-          storage.clearSession();
-          return { user: null };
+        if (sessionEpoch !== startEpoch) {
+          return handleStaleRead();
         }
         if (isPermanentAuthRejection(error)) {
           storage.clearSession();
@@ -188,19 +195,30 @@ export function withOfflineCachedSession(
       }
     },
     async getAccessToken(): Promise<string | null> {
-      const startEpoch = signOutEpoch;
+      const startEpoch = sessionEpoch;
       const token = await manager.getAccessToken();
-      if (signOutEpoch !== startEpoch) {
-        storage.clearSession();
-        return null;
+      if (sessionEpoch !== startEpoch) {
+        if (lastTransitionWasSignOut) {
+          storage.clearSession();
+          return null;
+        }
+        return storage.getSession()?.accessToken ?? null;
       }
       return token;
     },
     async signOut(opts?: { returnTo?: string }): Promise<{ logoutUrl: string }> {
-      signOutEpoch += 1;
+      sessionEpoch += 1;
+      lastTransitionWasSignOut = true;
       const result = await manager.signOut(opts);
-      storage.clearSession();
+      if (lastTransitionWasSignOut) {
+        storage.clearSession();
+      }
       return result;
+    },
+    async completeCallback(code: string, state?: string): Promise<AuthResult> {
+      sessionEpoch += 1;
+      lastTransitionWasSignOut = false;
+      return await manager.completeCallback(code, state);
     },
   };
 }
