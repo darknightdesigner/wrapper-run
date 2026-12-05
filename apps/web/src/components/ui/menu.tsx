@@ -101,7 +101,9 @@ function MenuControlledInitialFocus({
   return null;
 }
 
-const MenuPortalHostContext = createContext<DocumentFragment | Element | null | undefined>(null);
+const MenuPortalHostContext = createContext<DocumentFragment | Element | null | undefined>(
+  undefined,
+);
 
 function Menu<Payload = unknown>({
   controller: controllerProp,
@@ -184,7 +186,7 @@ function Menu<Payload = unknown>({
   return (
     <PopupActionsProvider value={popupActionsRef}>
       <FinalFocusTrackerContext value={finalFocusTracker}>
-        <MenuPortalHostContext value={container ?? portalHost}>
+        <MenuPortalHostContext value={container === undefined ? portalHost : container}>
           <CaptureActiveBeforeOpen
             open={props.open ?? props.defaultOpen}
             tracker={finalFocusTracker}
@@ -268,7 +270,12 @@ function MenuPopup({
     align,
     alignOffset,
     anchor: toUiSdkAnchor(anchor),
-    container: props.container ?? portalHost ?? defaultPortalContainer(),
+    container:
+      props.container !== undefined
+        ? props.container
+        : portalHost !== undefined
+          ? portalHost
+          : defaultPortalContainer(),
     finalFocus: resolvedFinalFocus,
     keepMounted,
     side,

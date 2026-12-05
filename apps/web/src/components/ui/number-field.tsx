@@ -44,7 +44,7 @@ export function NumberField({
   const resolvedFormat = isAnyStep ? { maximumFractionDigits: 10, ...format } : format;
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const pendingBlurEventRef = React.useRef<FocusEvent | undefined>(undefined);
-  const lastTypedInBoundsRef = React.useRef(false);
+  const lastTypedInBoundsValueRef = React.useRef<number | null>(null);
   const primitiveProps = definedProps({
     ...props,
     format: resolvedFormat,
@@ -79,19 +79,29 @@ export function NumberField({
         onValueChange={(value, details) => {
           if (isAnyStep) {
             if (details.reason === "input-change") {
-              lastTypedInBoundsRef.current = true;
-            } else if (details.reason === "input-commit" && lastTypedInBoundsRef.current) {
-              lastTypedInBoundsRef.current = false;
-              details.cancel();
-              return;
+              lastTypedInBoundsValueRef.current = value;
+            } else if (details.reason === "input-commit") {
+              const typedValue = lastTypedInBoundsValueRef.current;
+              lastTypedInBoundsValueRef.current = null;
+              const rawText = rootRef.current?.querySelector("input")?.value.trim() ?? "";
+              const parsed = rawText === "" ? null : Number(rawText);
+              if (
+                typedValue !== null &&
+                parsed !== null &&
+                Number.isFinite(parsed) &&
+                Object.is(parsed, typedValue)
+              ) {
+                details.cancel();
+                return;
+              }
             } else {
-              lastTypedInBoundsRef.current = false;
+              lastTypedInBoundsValueRef.current = null;
             }
           }
           onValueChange?.(value, details);
         }}
         onValueCommit={(value, details) => {
-          lastTypedInBoundsRef.current = false;
+          lastTypedInBoundsValueRef.current = null;
           onValueCommit?.(value, details);
           if (onValueCommitted) {
             const blurEvent = pendingBlurEventRef.current;

@@ -261,6 +261,9 @@ export function showContextMenuFallback<T extends string>(
       focusedElement = focusedElement.shadowRoot.activeElement;
     }
     const previouslyFocusedElement = focusedElement instanceof HTMLElement ? focusedElement : null;
+    const menuContainer =
+      previouslyFocusedElement?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ??
+      document.body;
     const menuStack: HTMLDivElement[] = [];
     const submenuTriggerStack: Array<HTMLButtonElement | undefined> = [];
     let isDisposed = false;
@@ -615,10 +618,7 @@ export function showContextMenuFallback<T extends string>(
       menu.addEventListener("mousedown", swallowThumbButton);
       menu.addEventListener("mouseup", swallowThumbButton);
 
-      menu.addEventListener("pointerdown", (event) => {
-        event.stopPropagation();
-      });
-      document.body.appendChild(menu);
+      menuContainer.appendChild(menu);
       try {
         menu.showPopover();
       } catch {
