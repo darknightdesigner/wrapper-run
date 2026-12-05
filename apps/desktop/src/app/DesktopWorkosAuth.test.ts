@@ -123,7 +123,21 @@ describe("DesktopWorkosAuth", () => {
     const offlineErrorResult = await wrapped.getUser();
     assert.equal(offlineErrorResult.user?.id, "user_1");
 
-    // In-flight refresh completing after signOut must not re-authenticate the user.
+    // Permanent 4xx auth rejection (e.g. revoked refresh token) must clear local session.
+    getUserImpl = async () => {
+      const cause = Object.assign(new Error("invalid_grant"), { status: 400, code: "invalid_grant" });
+      throw new Error("Token refresh failed", { cause });
+    };
+    const revokedResult = await wrapped.getUser();
+    assert.isNull(revokedResult.user);
+    assert.isNull(cachedSession);
+
+    // Restore session and verify in-flight refresh completing after signOut cannot re-authenticate.
+    cachedSession = {
+      accessToken: "cached_access",
+      refreshToken: "cached_refresh",
+      user: { id: "user_1", email: "andres@wrapper.run" },
+    };
     let resolveInFlight!: (value: { user: { id: string; email: string } | null }) => void;
     getUserImpl = () =>
       new Promise((resolve) => {

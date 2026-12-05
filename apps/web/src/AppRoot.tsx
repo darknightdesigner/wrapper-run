@@ -15,9 +15,9 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
         <AppAtomRegistryProvider>
           <RouterProvider router={router} />
           <ElectronBrowserHost />
-          <QuitHoldOverlay />
         </AppAtomRegistryProvider>
       </WrapperSignInGate>
+      <QuitHoldOverlay />
     </I18nProvider>
   );
 }

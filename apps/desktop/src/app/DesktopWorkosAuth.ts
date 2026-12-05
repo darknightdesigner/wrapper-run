@@ -16,7 +16,12 @@ import {
   type SessionManager,
   type ShellLike,
 } from "@workos/authkit-electron/internals";
-import { AuthKitCore, AuthOperations, sessionEncryption } from "@workos/authkit-session";
+import {
+  AuthKitCore,
+  AuthOperations,
+  TokenValidationError,
+  sessionEncryption,
+} from "@workos/authkit-session";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -54,6 +59,42 @@ export function isWorkosCallbackUrl(url: string, isDevelopment: boolean): boolea
 function sanitizeCallbackCode(value: string): string {
   const normalized = value.replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 64);
   return normalized.length > 0 ? normalized : "OAUTH_ERROR";
+}
+
+export function isPermanentAuthRejection(error: unknown): boolean {
+  const visited = new Set<unknown>();
+  let current: unknown = error;
+  while (current !== undefined && current !== null && !visited.has(current)) {
+    visited.add(current);
+    if (current instanceof TokenValidationError) {
+      return true;
+    }
+    if (typeof current === "object") {
+      const record = current as Record<string, unknown>;
+      const status =
+        typeof record.status === "number"
+          ? record.status
+          : typeof record.statusCode === "number"
+            ? record.statusCode
+            : undefined;
+      if (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+        return true;
+      }
+      const code =
+        typeof record.code === "string"
+          ? record.code
+          : typeof record.error === "string"
+            ? record.error
+            : undefined;
+      if (code === "invalid_grant" || code === "invalid_token" || code === "unauthorized") {
+        return true;
+      }
+      current = record.cause;
+      continue;
+    }
+    break;
+  }
+  return false;
 }
 
 function readCachedAuthResult(
@@ -132,6 +173,10 @@ export function withOfflineCachedSession(
         return readCachedAuthResult(storage, parseTokenClaims) ?? live;
       } catch (error) {
         if (signOutEpoch !== startEpoch) {
+          storage.clearSession();
+          return { user: null };
+        }
+        if (isPermanentAuthRejection(error)) {
           storage.clearSession();
           return { user: null };
         }
@@ -330,6 +375,19 @@ export const make = Effect.fn("desktop.workosAuth.make")(function* (
         const authKitConfig = toAuthKitConfig(config, () => storage.getOrCreateCookiePassword());
         const client = createPublicWorkOS(clientId);
         const core = new AuthKitCore(authKitConfig, client, sessionEncryption);
+        const originalValidateAndRefresh = core.validateAndRefresh.bind(core);
+        core.validateAndRefresh = async (...args) => {
+          try {
+            return await originalValidateAndRefresh(...args);
+          } catch (error) {
+            // WorkOS 4xx rejections (e.g., revoked refresh token / invalid_grant) must clear
+            // local storage so revoked sessions cannot remain signed in via offline cache.
+            if (isPermanentAuthRejection(error)) {
+              storage.clearSession();
+            }
+            throw error;
+          }
+        };
         const operations = new AuthOperations(core, client, authKitConfig, sessionEncryption);
         const ceremony = createCeremony(config, { shell });
         const baseManager = createSessionManager({
