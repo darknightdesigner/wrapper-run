@@ -1508,10 +1508,8 @@ function CheckoutGitActionsControl({
         );
         if (item.disabled && disabledReason) {
           return (
-            <Popover key={`${item.id}-${item.label}`}>
+            <Popover key={`${item.id}-${item.label}`} openOnHover>
               <PopoverTrigger
-                openOnHover
-                nativeButton={false}
                 render={<span className="block w-full cursor-not-allowed" />}
               >
                 <MenuItem className="w-full" disabled>
@@ -1621,9 +1619,8 @@ function CheckoutGitActionsControl({
               <GitActionSuccessButtonContent success={visibleInlineSuccess} />
             </ThreadDetailsControl>
           ) : quickActionDisabledReason ? (
-            <Popover>
+            <Popover openOnHover>
               <PopoverTrigger
-                openOnHover
                 render={
                   <ThreadDetailsControl
                     aria-disabled="true"

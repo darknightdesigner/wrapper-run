@@ -1,4 +1,9 @@
-import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
+import {
+  Dialog as CommandDialogPrimitive,
+  DialogBackdrop as CommandDialogBackdropPrimitive,
+  DialogContent as CommandDialogContentPrimitive,
+  DialogTrigger as CommandDialogTriggerPrimitive,
+} from "@ui-sdk/react/dialog";
 import { SearchIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type * as React from "react";
@@ -15,43 +20,48 @@ import {
   AutocompleteListHeading,
   AutocompleteListVirtualized,
 } from "~/components/ui/autocomplete";
-import { DIALOG_BACKDROP_CLASS, DIALOG_POPUP_CLASS } from "~/components/ui/dialog-styles";
 import { Button } from "~/components/ui/button";
+import { assignRef } from "~/components/ui/dialog";
+import { DIALOG_BACKDROP_CLASS, DIALOG_POPUP_CLASS } from "~/components/ui/dialog-styles";
 import { closeOpenPopups } from "~/components/ui/open-popups";
+import {
+  definedProps,
+  toUiSdkFinalFocus,
+  withDataSlot,
+  type CompatFinalFocus,
+  type UiSdkProps,
+} from "~/components/ui/primitive";
 
-const CommandDialog = CommandDialogPrimitive.Root;
-
-const CommandDialogPortal = CommandDialogPrimitive.Portal;
-
-function CommandDialogTrigger(props: CommandDialogPrimitive.Trigger.Props) {
-  return <CommandDialogPrimitive.Trigger data-slot="command-dialog-trigger" {...props} />;
+function CommandDialog({
+  disablePointerDismissal,
+  closeOnOutsidePress,
+  ...props
+}: UiSdkProps<typeof CommandDialogPrimitive> & {
+  disablePointerDismissal?: boolean | undefined;
+}) {
+  const primitiveProps = definedProps({
+    ...props,
+    closeOnOutsidePress: disablePointerDismissal ? false : closeOnOutsidePress,
+  });
+  return <CommandDialogPrimitive {...primitiveProps} />;
 }
 
-function CommandDialogBackdrop({ className, ...props }: CommandDialogPrimitive.Backdrop.Props) {
+function CommandDialogTrigger(props: UiSdkProps<typeof CommandDialogTriggerPrimitive>) {
   return (
-    <CommandDialogPrimitive.Backdrop
-      className={cn(DIALOG_BACKDROP_CLASS, "data-ending-style:pointer-events-none", className)}
-      data-slot="command-dialog-backdrop"
-      {...props}
-    />
+    <CommandDialogTriggerPrimitive data-slot="command-dialog-trigger" {...definedProps(props)} />
   );
 }
 
-function CommandDialogViewport({ className, ...props }: CommandDialogPrimitive.Viewport.Props) {
-  // Short desktop windows would put the search field under the native window controls.
-  const nativeTitlebarHeight = useNativeTitlebarHeight();
-  const titlebarStyle = {
-    "--command-titlebar-height": `${nativeTitlebarHeight}px`,
-  } as React.CSSProperties;
+function CommandDialogBackdrop({
+  className,
+  render,
+  ...props
+}: UiSdkProps<typeof CommandDialogBackdropPrimitive>) {
   return (
-    <CommandDialogPrimitive.Viewport
-      className={cn(
-        "pointer-events-none fixed inset-0 z-50 flex flex-col items-center px-4 [-webkit-app-region:no-drag] pt-[max(--spacing(4),4vh,calc(var(--command-titlebar-height)+--spacing(2)))] pb-[max(--spacing(4),4vh)] sm:pt-[max(min(25vh,calc(90vh-26.25rem)),10vh,calc(var(--command-titlebar-height)+--spacing(2)))] sm:pb-[10vh]",
-        className,
-      )}
-      data-slot="command-dialog-viewport"
-      style={titlebarStyle}
-      {...props}
+    <CommandDialogBackdropPrimitive
+      className={cn(DIALOG_BACKDROP_CLASS, "data-ending-style:pointer-events-none", className)}
+      render={withDataSlot("command-dialog-backdrop", render)}
+      {...definedProps(props)}
     />
   );
 }
@@ -61,12 +71,12 @@ const POPUP =
 const canFocus = (el: HTMLElement | null): el is HTMLElement =>
   !!(el && el !== document.body && !el.closest(":disabled,[inert]")) &&
   el.checkVisibility({ visibilityProperty: true });
-// Rendered inside the portal, so it mounts each time the palette opens.
+// Rendered inside the popup, so it mounts each time the palette opens.
 function CloseOpenPopups({ triggerRef }: { triggerRef: React.RefObject<HTMLElement | null> }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- capture the open popup trigger before focus moves or popups close
   useLayoutEffect(() => {
     const byId = (el: Element) => document.getElementById(el.getAttribute("aria-controls") ?? "");
-    const open = [...document.querySelectorAll<HTMLElement>("[data-popup-open][aria-controls]")];
+    const open = [...document.querySelectorAll<HTMLElement>("[data-open][aria-controls], [data-popup-open][aria-controls]")];
     triggerRef.current = open.find((el) => !el.closest(POPUP) && byId(el)?.closest(POPUP)) ?? null;
   }, [triggerRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- popups opened before the palette would stay drawn above it
@@ -79,60 +89,78 @@ function CommandDialogPopup({
   children,
   finalFocus,
   onBackdropPointerDown,
+  ref,
+  render,
+  style,
   ...props
-}: CommandDialogPrimitive.Popup.Props & {
-  onBackdropPointerDown?: React.PointerEventHandler<HTMLDivElement>;
+}: Omit<UiSdkProps<typeof CommandDialogContentPrimitive>, "finalFocus"> & {
+  finalFocus?: CompatFinalFocus;
+  onBackdropPointerDown?: React.PointerEventHandler<HTMLDivElement> | undefined;
 }) {
   const popupRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const nativeTitlebarHeight = useNativeTitlebarHeight();
   // A popup open under the palette had focus, and that element is hidden once the popup closes,
   // so fall back to the popup's trigger.
-  const resolveFinalFocus: CommandDialogPrimitive.Popup.Props["finalFocus"] = (closeType) => {
-    const next = typeof finalFocus === "function" ? finalFocus(closeType) : (finalFocus ?? true);
-    if (next === false || next === undefined) return false;
-    // A function makes the return explicit, which drops Base UI's check that focus has not
-    // already moved elsewhere; keep that check for the default.
+  const resolveFinalFocus = () => {
+    const resolved = toUiSdkFinalFocus(finalFocus);
+    if (resolved === "none") return null;
     const active = document.activeElement;
     if (
-      next === true &&
+      (resolved === undefined || resolved === "trigger") &&
       typeof finalFocus !== "function" &&
       active &&
       active !== document.body &&
       !popupRef.current?.contains(active)
-    )
-      return false;
-    const target = next === true || next === null ? null : "current" in next ? next.current : next;
+    ) {
+      return null;
+    }
+    const target =
+      typeof resolved === "function"
+        ? (resolved() ?? null)
+        : resolved instanceof HTMLElement
+          ? resolved
+          : null;
     if (canFocus(target)) return target;
     const trigger = triggerRef.current;
-    return canFocus(trigger) ? trigger : (target ?? true);
+    return canFocus(trigger) ? trigger : (target ?? undefined);
   };
+  const primitiveProps = definedProps({
+    ...props,
+    style: {
+      "--command-titlebar-height": `${nativeTitlebarHeight}px`,
+      ...style,
+    } as React.CSSProperties,
+  });
+
   return (
-    <CommandDialogPortal>
-      <CloseOpenPopups triggerRef={triggerRef} />
+    <>
       <CommandDialogBackdrop onPointerDown={onBackdropPointerDown} />
-      <CommandDialogViewport>
-        <CommandDialogPrimitive.Popup
-          // The first tabbable can be an input addon, such as a submenu's Back button.
-          // Skip disabled inputs and Autocomplete's hidden sync input so Base UI focuses the popup.
-          initialFocus={() =>
-            popupRef.current?.querySelector<HTMLInputElement>(
-              'input:not(:disabled):not([aria-hidden="true"])',
-            ) ?? true
-          }
-          finalFocus={resolveFinalFocus}
-          ref={popupRef}
-          className={cn(
-            DIALOG_POPUP_CLASS,
-            "pointer-events-auto max-h-105 max-w-xl text-foreground data-ending-style:pointer-events-none",
-            className,
-          )}
-          data-slot="command-dialog-popup"
-          {...props}
-        >
-          {children}
-        </CommandDialogPrimitive.Popup>
-      </CommandDialogViewport>
-    </CommandDialogPortal>
+      <CommandDialogContentPrimitive
+        // The first tabbable can be an input addon, such as a submenu's Back button.
+        // Skip disabled inputs and Autocomplete's hidden sync input so focus lands on the search input.
+        initialFocus={() =>
+          popupRef.current?.querySelector<HTMLInputElement>(
+            'input:not(:disabled):not([aria-hidden="true"])',
+          ) ?? undefined
+        }
+        finalFocus={resolveFinalFocus}
+        ref={(node) => {
+          popupRef.current = node;
+          assignRef(ref, node);
+        }}
+        className={cn(
+          DIALOG_POPUP_CLASS,
+          "bottom-auto top-[max(--spacing(4),4vh,calc(var(--command-titlebar-height)+--spacing(2)))] sm:top-[max(min(25vh,calc(90vh-26.25rem)),10vh,calc(var(--command-titlebar-height)+--spacing(2)))] pointer-events-auto max-h-105 max-w-xl text-foreground data-ending-style:pointer-events-none",
+          className,
+        )}
+        render={withDataSlot("command-dialog-popup", render)}
+        {...primitiveProps}
+      >
+        <CloseOpenPopups triggerRef={triggerRef} />
+        {children}
+      </CommandDialogContentPrimitive>
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { Dialog, DialogContent } from "@ui-sdk/react/dialog";
 import { createElement } from "react";
 import { expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -167,19 +167,15 @@ it("keeps focus on the parent menu when leaving a submenu onto a non-action area
   await expect(result).resolves.toBeNull();
 });
 
-it("closes an open menu and submenu on Escape before a Base UI dialog beneath it", async () => {
+it("closes an open menu and submenu on Escape before a dialog beneath it", async () => {
   await using _screen = await render(
     createElement(
-      DialogPrimitive.Root,
+      Dialog,
       { defaultOpen: true },
       createElement(
-        DialogPrimitive.Portal,
+        DialogContent,
         null,
-        createElement(
-          DialogPrimitive.Popup,
-          null,
-          createElement("button", { type: "button" }, "Dialog action"),
-        ),
+        createElement("button", { type: "button" }, "Dialog action"),
       ),
     ),
   );
