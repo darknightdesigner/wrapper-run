@@ -1,0 +1,41 @@
+name: Upstream T3 Port Scan
+
+on:
+  schedule:
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+    inputs:
+      max_commits:
+        description: "Maximum upstream commits to scan"
+        required: false
+        default: "100"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout wrapper-run
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run deterministic upstream T3 port scan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MAX_COMMITS: ${{ inputs.max_commits || '100' }}
+        run: |
+          node scripts/upstream-t3-port/scan.ts --markdown --max "$MAX_COMMITS" > upstream-port-report.md
+          cat upstream-port-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload scan report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-t3-port-report
+          path: upstream-port-report.md
+          retention-days: 14
