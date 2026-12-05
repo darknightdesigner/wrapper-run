@@ -245,6 +245,12 @@ function withCompatChangeDetails<Reason extends string>(
   ) as unknown as CompatChangeDetails<Reason>;
 }
 
+type FinalFocusCloseDetails = {
+  readonly reason: string;
+  readonly source: string;
+  readonly event?: Event | undefined;
+};
+
 interface FinalFocusTracker {
   capture: (el: HTMLElement | null) => void;
   setPopup: (el: HTMLElement | null) => void;
@@ -252,18 +258,17 @@ interface FinalFocusTracker {
   setCallback: (
     fn: ((closeType: string) => HTMLElement | boolean | null | undefined) | null,
   ) => void;
+  recordCloseRequest: (details: FinalFocusCloseDetails) => void;
+  consumeCloseRequest: () => FinalFocusCloseDetails | null;
   consumeHandledClose: () => boolean;
-  runOnClose: (details: {
-    readonly reason: string;
-    readonly source: string;
-    readonly event?: Event | undefined;
-  }) => void;
+  runOnClose: (details: FinalFocusCloseDetails) => void;
 }
 
 function createFinalFocusTracker(): FinalFocusTracker {
   let previousActive: HTMLElement | null = null;
   let popupEl: HTMLElement | null = null;
   let fallbackTarget: HTMLElement | null = null;
+  let pendingCloseDetails: FinalFocusCloseDetails | null = null;
   let handledClose = false;
   let callback: ((closeType: string) => HTMLElement | boolean | null | undefined) | null = null;
   const canFocusElement = (el: HTMLElement | null): el is HTMLElement =>
@@ -272,6 +277,7 @@ function createFinalFocusTracker(): FinalFocusTracker {
   return {
     capture(el) {
       previousActive = el;
+      pendingCloseDetails = null;
       handledClose = false;
     },
     setPopup(el) {
@@ -283,12 +289,21 @@ function createFinalFocusTracker(): FinalFocusTracker {
     setCallback(fn) {
       callback = fn;
     },
+    recordCloseRequest(details) {
+      pendingCloseDetails = details;
+    },
+    consumeCloseRequest() {
+      const details = pendingCloseDetails;
+      pendingCloseDetails = null;
+      return details;
+    },
     consumeHandledClose() {
       const handled = handledClose;
       handledClose = false;
       return handled;
     },
     runOnClose(details) {
+      pendingCloseDetails = null;
       handledClose = true;
       if (!callback) return;
       const isTouch =
@@ -358,10 +373,22 @@ function CaptureActiveBeforeOpen({
         document.activeElement instanceof HTMLElement ? document.activeElement : null,
       );
     } else if (!isOpen && wasOpenRef.current && !tracker.consumeHandledClose()) {
-      tracker.runOnClose({ reason: "imperative", source: "imperative" });
+      tracker.runOnClose(
+        tracker.consumeCloseRequest() ?? { reason: "imperative", source: "imperative" },
+      );
     }
     wasOpenRef.current = isOpen;
   }, [open, tracker]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flushes a pending controlled close request if the parent unmounts the popup on close instead of re-rendering with open={false}
+  useLayoutEffect(() => {
+    return () => {
+      const pending = tracker.consumeCloseRequest();
+      if (pending) {
+        tracker.runOnClose(pending);
+      }
+    };
+  }, [tracker]);
   return null;
 }
 
@@ -382,6 +409,32 @@ function useCompatFinalFocus(
   return toUiSdkFinalFocus(focus);
 }
 
+function isElementClippedByScrollAncestor(el: Element): boolean {
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return false;
+  let ancestor = el.parentElement;
+  while (ancestor && ancestor !== document.body && ancestor !== document.documentElement) {
+    const style = getComputedStyle(ancestor);
+    const clipsX =
+      /(auto|scroll)/.test(style.overflowX) && ancestor.scrollWidth > ancestor.clientWidth;
+    const clipsY =
+      /(auto|scroll)/.test(style.overflowY) && ancestor.scrollHeight > ancestor.clientHeight;
+    if (clipsX || clipsY) {
+      const clip = ancestor.getBoundingClientRect();
+      if (clip.width > 0 && clip.height > 0) {
+        if (clipsY && (rect.bottom <= clip.top || rect.top >= clip.bottom)) {
+          return true;
+        }
+        if (clipsX && (rect.right <= clip.left || rect.left >= clip.right)) {
+          return true;
+        }
+      }
+    }
+    ancestor = ancestor.parentElement;
+  }
+  return false;
+}
+
 export {
   CaptureActiveBeforeOpen,
   composeRefs,
@@ -389,6 +442,7 @@ export {
   defaultPortalContainer,
   definedProps,
   FinalFocusTrackerContext,
+  isElementClippedByScrollAncestor,
   mergeProps,
   renderElement,
   toUiSdkAnchor,

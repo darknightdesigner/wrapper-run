@@ -93,7 +93,7 @@ function AlertDialog({
 
   const primitiveProps = definedProps({
     ...props,
-    container: containerProp ?? popupContainer,
+    container: popupContainer ?? containerProp,
     controller,
   });
 
@@ -126,7 +126,11 @@ function AlertDialog({
                   ) as CompatChangeDetails<AlertDialogOpenChangeReason>,
                 );
                 if (!open && !details.canceled) {
-                  finalFocusTracker.runOnClose(details);
+                  if (props.open !== undefined) {
+                    finalFocusTracker.recordCloseRequest(details);
+                  } else {
+                    finalFocusTracker.runOnClose(details);
+                  }
                 }
               }}
             />

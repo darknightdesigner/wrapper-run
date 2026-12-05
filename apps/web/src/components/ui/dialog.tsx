@@ -21,6 +21,7 @@ import {
   type RefObject,
   use,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -123,9 +124,10 @@ function Dialog({
   const [mountedOpen, setMountedOpen] = useState(
     () => props.open === true || props.defaultOpen === true,
   );
-  if (typeof document !== "undefined") {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers a zero-specificity @layer ui-sdk popover fallback for browser tests that render Dialog without index.css
+  useLayoutEffect(() => {
     ensureDialogPopoverDefaults(document);
-  }
+  }, []);
   const controller: DialogController = controllerProp ?? localController;
   const openSourceRef = useRef<string>("keyboard");
 
@@ -173,7 +175,11 @@ function Dialog({
                 onOpenChange?.(open, withCompatChangeDetails(details));
                 if (!open && !details.canceled) {
                   if (mountedOpen) setMountedOpen(false);
-                  finalFocusTracker.runOnClose(details);
+                  if (props.open !== undefined) {
+                    finalFocusTracker.recordCloseRequest(details);
+                  } else {
+                    finalFocusTracker.runOnClose(details);
+                  }
                 }
               }}
             />
@@ -325,7 +331,8 @@ function DialogPopup({
           variant === "media" ? DIALOG_MEDIA_POPUP_CLASS : DIALOG_POPUP_CLASS,
           mountedOpen && "data-starting-style:scale-100 data-starting-style:opacity-100",
           "text-popover-foreground",
-          variant === "default" && "max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto",
+          variant === "default" &&
+            "max-h-[calc(100dvh-2rem)] max-w-[min(32rem,calc(100vw-2rem))] overflow-y-auto",
           bottomStickOnMobile && variant === "default" && DIALOG_MOBILE_SHEET_CLASS,
           variant === "media" &&
             "z-[60] pb-6 pt-[calc(var(--media-dialog-titlebar-height,0px)+1.5rem)]",

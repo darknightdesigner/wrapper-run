@@ -166,7 +166,7 @@ export function AppRouteModal({
             "--app-modal-sm-top": `max(1.5rem, ${nativeTitlebarHeight}px)`,
           } as CSSProperties
         }
-        className="fixed inset-0 m-auto flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background max-sm:pt-(--app-modal-top-inset) max-sm:pb-safe text-foreground outline-none transition-[opacity,scale] duration-150 ease-out [-webkit-app-region:no-drag] data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0 sm:h-[min(60rem,calc(100dvh-var(--app-modal-sm-top)-1.5rem))] sm:w-[min(80rem,calc(100vw-3rem))] sm:rounded-2xl sm:border sm:shadow-2xl/40 lg:h-[min(60rem,calc(100dvh-5rem))] lg:w-[min(80rem,calc(100vw-5rem))]"
+        className="fixed inset-0 sm:top-(--app-modal-sm-top) sm:bottom-6 lg:top-0 lg:bottom-0 m-auto flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background max-sm:pt-(--app-modal-top-inset) max-sm:pb-safe text-foreground outline-none transition-[opacity,scale] duration-150 ease-out [-webkit-app-region:no-drag] data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0 sm:h-[min(60rem,calc(100dvh-var(--app-modal-sm-top)-1.5rem))] sm:w-[min(80rem,calc(100vw-3rem))] sm:rounded-2xl sm:border sm:shadow-2xl/40 lg:h-[min(60rem,calc(100dvh-5rem))] lg:w-[min(80rem,calc(100vw-5rem))]"
       >
         {/* The emptied strip still moves the window, as the titlebar it replaces does. */}
         <div

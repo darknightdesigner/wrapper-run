@@ -202,7 +202,11 @@ function Menu<Payload = unknown>({
               }
               onOpenChange?.(open, withCompatChangeDetails(details));
               if (!open && !details.canceled) {
-                finalFocusTracker.runOnClose(details);
+                if (props.open !== undefined) {
+                  finalFocusTracker.recordCloseRequest(details);
+                } else {
+                  finalFocusTracker.runOnClose(details);
+                }
               }
             }}
           />

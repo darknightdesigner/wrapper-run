@@ -206,6 +206,14 @@ it("closes an open menu and submenu on Escape before a dialog beneath it", async
   expect(document.activeElement).toBe(opener);
   await expect.element(dialog).toBeVisible();
 
+  const pointerResult = showContextMenuFallback(items, { x: 16, y: 16 }, "mouse");
+  const renameButton = page.getByRole("menuitem", { name: "Rename" });
+  await expect.element(renameButton).toBeVisible();
+  await userEvent.click(renameButton);
+  await expect(pointerResult).resolves.toBe("rename");
+  expect(isContextMenuOpen()).toBe(false);
+  await expect.element(dialog).toBeVisible();
+
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
 });

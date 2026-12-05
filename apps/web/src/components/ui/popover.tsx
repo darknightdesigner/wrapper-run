@@ -25,6 +25,7 @@ import {
   composeRefs,
   defaultPortalContainer,
   definedProps,
+  isElementClippedByScrollAncestor,
   renderElement,
   toUiSdkAnchor,
   toUiSdkFinalFocus,
@@ -81,32 +82,6 @@ interface PopoverActions {
   unmount: () => void;
 }
 
-function isElementClippedByScrollAncestor(el: Element): boolean {
-  const rect = el.getBoundingClientRect();
-  if (rect.width === 0 && rect.height === 0) return false;
-  let ancestor = el.parentElement;
-  while (ancestor && ancestor !== document.body && ancestor !== document.documentElement) {
-    const style = getComputedStyle(ancestor);
-    const clipsX =
-      /(auto|scroll)/.test(style.overflowX) && ancestor.scrollWidth > ancestor.clientWidth;
-    const clipsY =
-      /(auto|scroll)/.test(style.overflowY) && ancestor.scrollHeight > ancestor.clientHeight;
-    if (clipsX || clipsY) {
-      const clip = ancestor.getBoundingClientRect();
-      if (clip.width > 0 && clip.height > 0) {
-        if (clipsY && (rect.bottom <= clip.top || rect.top >= clip.bottom)) {
-          return true;
-        }
-        if (clipsX && (rect.right <= clip.left || rect.left >= clip.right)) {
-          return true;
-        }
-      }
-    }
-    ancestor = ancestor.parentElement;
-  }
-  return false;
-}
-
 function PopoverControlledInitialFocus({
   open,
   initialFocus,
@@ -129,6 +104,8 @@ function PopoverControlledInitialFocus({
       if (result instanceof HTMLElement && result.isConnected) {
         result.focus({ preventScroll: true });
       }
+    } else if (typeof focusTarget === "string" && focusTarget !== "auto") {
+      popup.querySelector<HTMLElement>(focusTarget)?.focus({ preventScroll: true });
     } else if (typeof focusTarget === "object" && "current" in focusTarget) {
       focusTarget.current?.focus({ preventScroll: true });
     } else if (focusTarget instanceof HTMLElement) {
