@@ -1509,9 +1509,7 @@ function CheckoutGitActionsControl({
         if (item.disabled && disabledReason) {
           return (
             <Popover key={`${item.id}-${item.label}`} openOnHover>
-              <PopoverTrigger
-                render={<span className="block w-full cursor-not-allowed" />}
-              >
+              <PopoverTrigger render={<span className="block w-full cursor-not-allowed" />}>
                 <MenuItem className="w-full" disabled>
                   <GitActionItemIcon icon={item.icon} SourceControlIcon={SourceControlIcon} />
                   <MenuItemLabel>{item.label}</MenuItemLabel>

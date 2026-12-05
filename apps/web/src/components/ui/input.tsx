@@ -4,10 +4,7 @@ import type * as React from "react";
 import { definedProps, type UiSdkProps } from "~/components/ui/primitive";
 import { cn } from "~/lib/utils";
 
-type InputProps = Omit<
-  UiSdkProps<typeof InputPrimitive>,
-  "size" | "value" | "defaultValue"
-> & {
+type InputProps = Omit<UiSdkProps<typeof InputPrimitive>, "size" | "value" | "defaultValue"> & {
   size?: "sm" | "compact" | "default" | "lg" | number | undefined;
   font?: "default" | "mono" | undefined;
   unstyled?: boolean | undefined;
