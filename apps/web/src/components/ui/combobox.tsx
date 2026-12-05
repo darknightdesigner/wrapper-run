@@ -28,7 +28,6 @@ import {
   toUiSdkAnchor,
   withCompatChangeDetails,
   withDataSlot,
-  withPopupTriggerAttrs,
   type AllowUndefinedOptional,
   type CompatAnchor,
   type CompatChangeDetails,
@@ -52,6 +51,8 @@ interface ComboboxHighlightDetails {
 
 interface ComboboxContextValue {
   chipsRef: React.RefObject<Element | null> | null;
+  standaloneTrigger: HTMLElement | null;
+  setStandaloneTrigger: ((el: HTMLElement | null) => void) | null;
   multiple: boolean;
   controller: ComboboxController<unknown, boolean> | null;
   filteredItems: ReadonlyArray<unknown> | undefined;
@@ -60,6 +61,8 @@ interface ComboboxContextValue {
 
 const ComboboxContext = React.createContext<ComboboxContextValue>({
   chipsRef: null,
+  standaloneTrigger: null,
+  setStandaloneTrigger: null,
   multiple: false,
   controller: null,
   filteredItems: undefined,
@@ -188,6 +191,7 @@ function Combobox<Value = string, Multiple extends boolean | undefined = false>(
   ...props
 }: ComboboxProps<Value, Multiple>) {
   const chipsRef = React.useRef<Element | null>(null);
+  const [standaloneTrigger, setStandaloneTrigger] = React.useState<HTMLElement | null>(null);
   const [ownController] = React.useState(() => createComboboxController<Value, Multiple>());
   const controller = controllerProp ?? ownController;
   const popupActionsRef = React.useRef<ComboboxActions | null>(null);
@@ -238,6 +242,8 @@ function Combobox<Value = string, Multiple extends boolean | undefined = false>(
 
   const contextValue: ComboboxContextValue = {
     chipsRef,
+    standaloneTrigger,
+    setStandaloneTrigger,
     multiple: !!props.multiple,
     controller: controller as unknown as ComboboxController<unknown, boolean>,
     filteredItems,
@@ -380,6 +386,7 @@ function ComboboxInput({
       />
       {showTrigger && (
         <ComboboxTrigger
+          role="button"
           className={cn(
             "-translate-y-1/2 absolute top-1/2 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-transparent opacity-80 outline-none transition-opacity pointer-coarse:after:absolute pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 hover:opacity-100 has-[+[data-slot=combobox-clear]]:hidden sm:size-7 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
             sizeValue === "sm" ? "end-0" : "end-0.5",
@@ -438,12 +445,34 @@ function ComboboxSearchInput({
 function ComboboxTrigger({
   className,
   children,
+  role,
+  ref,
   render,
   ...props
 }: UiSdkProps<typeof ComboboxTriggerPrimitive>) {
+  const { setStandaloneTrigger } = React.use(ComboboxContext);
+  const isInternalInputTrigger = role === "button";
   return (
     <ComboboxTriggerPrimitive
-      render={withPopupTriggerAttrs("combobox-trigger", render)}
+      ref={(node) => {
+        assignRef(ref, node);
+        if (!isInternalInputTrigger && setStandaloneTrigger) {
+          setStandaloneTrigger(node);
+        }
+      }}
+      render={(triggerProps, state) =>
+        renderElement(
+          "button",
+          {
+            ...triggerProps,
+            role: role ?? (triggerProps.tabIndex === -1 ? undefined : "combobox"),
+            "data-slot": "combobox-trigger",
+            "data-popup-open": state.open ? "" : undefined,
+          },
+          render,
+          state,
+        )
+      }
       {...definedProps({ ...props, className })}
     >
       {children}
@@ -470,8 +499,8 @@ function ComboboxPopup({
   render,
   ...props
 }: ComboboxPopupProps) {
-  const { chipsRef, multiple } = React.use(ComboboxContext);
-  const anchor = anchorProp ?? (multiple ? chipsRef : undefined);
+  const { chipsRef, standaloneTrigger, multiple } = React.use(ComboboxContext);
+  const anchor = anchorProp ?? (multiple ? chipsRef : (standaloneTrigger ?? undefined));
   const primitiveProps = definedProps({
     ...props,
     align,
@@ -484,7 +513,7 @@ function ComboboxPopup({
   return (
     <ComboboxContentPrimitive
       className={cn(
-        "z-[130] dropdown-glass relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) select-none rounded-lg shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] transition-[scale,opacity] data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0 dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)]",
+        "z-[130] dropdown-glass relative flex max-h-[min(var(--available-height),23rem)] min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) select-none rounded-lg shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] transition-[scale,opacity] data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0 dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)]",
         className,
       )}
       render={(contentProps, state) =>
@@ -496,7 +525,7 @@ function ComboboxPopup({
       <div className="contents" data-slot="combobox-positioner">
         <div
           // Electron drag hit-testing ignores z-index; items over a drag region would swallow clicks.
-          className="flex min-w-0 max-h-[min(var(--available-height),23rem)] flex-1 flex-col overflow-hidden text-foreground [-webkit-app-region:no-drag]"
+          className="flex min-h-0 min-w-0 max-h-[min(var(--available-height),23rem)] flex-1 flex-col overflow-hidden text-foreground [-webkit-app-region:no-drag]"
           data-open=""
           data-slot="combobox-popup"
         >
@@ -580,7 +609,12 @@ function ComboboxList<Item = any>({
 }) {
   const { filteredItems } = React.use(ComboboxContext);
   return (
-    <ScrollArea className={scrollAreaClassName} observeContent scrollbarGutter scrollFade>
+    <ScrollArea
+      className={cn("flex min-h-0 flex-1 flex-col", scrollAreaClassName)}
+      observeContent
+      scrollbarGutter
+      scrollFade
+    >
       <ComboboxListPrimitive
         className={cn("not-empty:scroll-py-1 not-empty:px-1 not-empty:py-1", className)}
         render={withDataSlot("combobox-list", render)}

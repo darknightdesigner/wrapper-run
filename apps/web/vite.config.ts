@@ -114,7 +114,6 @@ const browserTestProject = {
   optimizeDeps: {
     include: [
       "vite-plus/test/browser",
-      "@base-ui/react/autocomplete",
       "@ui-sdk/react/alert-dialog",
       "@ui-sdk/react/autocomplete",
       "@ui-sdk/react/checkbox",

@@ -59,7 +59,7 @@ function ScrollArea({
   return (
     <ScrollAreaPrimitive
       className={cn(
-        "relative size-full min-h-0 overflow-hidden",
+        "relative flex flex-col size-full max-h-[inherit] min-h-0 overflow-hidden",
         radius === "none" ? "rounded-none" : "rounded-[inherit]",
         className,
       )}
@@ -72,7 +72,7 @@ function ScrollArea({
             : { tabIndex: -1 }
           : { tabIndex: viewportTabIndex })}
         className={cn(
-          "h-full max-h-[inherit] overflow-auto overscroll-contain rounded-[inherit] outline-none data-[overflow-x]:overscroll-x-contain",
+          "min-h-0 flex-1 h-full max-h-[inherit] overflow-auto overscroll-contain rounded-[inherit] outline-none data-[overflow-x]:overscroll-x-contain",
           focusRing &&
             "transition-shadow focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
           chainVerticalScroll && "overscroll-y-auto",
