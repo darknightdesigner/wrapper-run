@@ -14,10 +14,24 @@ function normalizeUser(user: ReturnType<typeof useAuth>["user"]): WrapperAuthUse
   };
 }
 
-function BrowserWorkosAuthBridge({ children }: { readonly children: ReactNode }) {
+function readWorkosApiHostname(): string | undefined {
+  const raw = import.meta.env.VITE_WORKOS_API_HOSTNAME;
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function BrowserWorkosAuthBridge({
+  sessionExpired,
+  onClearExpired,
+  children,
+}: {
+  readonly sessionExpired: boolean;
+  readonly onClearExpired: () => void;
+  readonly children: ReactNode;
+}) {
   const { isLoading, user, signIn, signOut, getAccessToken } = useAuth();
   const [authError, setAuthError] = useState<string | null>(null);
-  const normalizedUser = normalizeUser(user);
+  const normalizedUser = sessionExpired ? null : normalizeUser(user);
 
   return (
     <WrapperAuthProvider
@@ -30,6 +44,7 @@ function BrowserWorkosAuthBridge({ children }: { readonly children: ReactNode })
         error: normalizedUser ? null : authError,
         signIn: async () => {
           setAuthError(null);
+          onClearExpired();
           try {
             await signIn();
           } catch (cause) {
@@ -40,15 +55,12 @@ function BrowserWorkosAuthBridge({ children }: { readonly children: ReactNode })
         },
         signOut: async () => {
           setAuthError(null);
+          if (sessionExpired || !user) {
+            return;
+          }
           await signOut();
         },
-        getAccessToken: async () => {
-          try {
-            return await getAccessToken();
-          } catch {
-            return null;
-          }
-        },
+        getAccessToken: async () => await getAccessToken(),
       }}
     >
       {children}
@@ -64,9 +76,22 @@ export default function BrowserWorkosAuthShell({
   readonly clientId: string;
   readonly children: ReactNode;
 }) {
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const apiHostname = readWorkosApiHostname();
+
   return (
-    <AuthKitProvider clientId={clientId}>
-      <BrowserWorkosAuthBridge>{children}</BrowserWorkosAuthBridge>
+    <AuthKitProvider
+      clientId={clientId}
+      {...(apiHostname ? { apiHostname } : {})}
+      onRefresh={() => setSessionExpired(false)}
+      onRefreshFailure={() => setSessionExpired(true)}
+    >
+      <BrowserWorkosAuthBridge
+        sessionExpired={sessionExpired}
+        onClearExpired={() => setSessionExpired(false)}
+      >
+        {children}
+      </BrowserWorkosAuthBridge>
     </AuthKitProvider>
   );
 }

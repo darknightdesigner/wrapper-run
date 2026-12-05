@@ -112,8 +112,11 @@ export const make = Effect.gen(function* () {
           return false;
         }
         void runPromise(
-          workosAuth.handleCallbackUrl(value).pipe(
-            Effect.andThen(revealMainWindow()),
+          Effect.gen(function* () {
+            yield* electronApp.whenReady;
+            yield* workosAuth.handleCallbackUrl(value);
+            yield* revealMainWindow();
+          }).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("Could not process WorkOS auth callback", cause),
             ),

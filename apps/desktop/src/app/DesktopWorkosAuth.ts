@@ -51,11 +51,37 @@ export function isWorkosCallbackUrl(url: string, isDevelopment: boolean): boolea
   }
 }
 
-function readCallbackErrorDescription(url: string): string | undefined {
+function sanitizeCallbackCode(value: string): string {
+  const normalized = value.replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 64);
+  return normalized.length > 0 ? normalized : "OAUTH_ERROR";
+}
+
+function readCachedAuthResult(
+  storage: Pick<TokenStorage, "getSession">,
+  parseTokenClaims: Pick<AuthKitCore, "parseTokenClaims">["parseTokenClaims"],
+): AuthResult | null {
+  const cached = storage.getSession();
+  if (!cached) {
+    return null;
+  }
   try {
-    return new URL(url).searchParams.get("error_description") ?? undefined;
+    const claims = parseTokenClaims(cached.accessToken);
+    return {
+      user: cached.user,
+      sessionId: claims.sid,
+      accessToken: cached.accessToken,
+      refreshToken: cached.refreshToken,
+      claims,
+      ...(cached.impersonator ? { impersonator: cached.impersonator } : {}),
+      ...(claims.org_id ? { organizationId: claims.org_id } : {}),
+      ...(claims.role ? { role: claims.role } : {}),
+      ...(claims.roles ? { roles: claims.roles } : {}),
+      ...(claims.permissions ? { permissions: claims.permissions } : {}),
+      ...(claims.entitlements ? { entitlements: claims.entitlements } : {}),
+      ...(claims.feature_flags ? { featureFlags: claims.feature_flags } : {}),
+    };
   } catch {
-    return undefined;
+    return null;
   }
 }
 
@@ -78,45 +104,58 @@ export function resolveWorkosClientId(
 }
 
 /**
- * Allows already-signed-in users to keep opening local workspaces while offline.
+ * Allows already-signed-in users to keep opening local workspaces while offline
+ * and guards against an in-flight token refresh restoring a session after sign-out.
  * If WorkOS rejected the token (`TokenValidationError`), `@workos/authkit-electron` already
  * cleared `storage`, so `storage.getSession()` is null and the user stays signed out.
  */
 export function withOfflineCachedSession(
   manager: SessionManager,
-  storage: Pick<TokenStorage, "getSession">,
+  storage: Pick<TokenStorage, "getSession" | "clearSession">,
   parseTokenClaims: Pick<AuthKitCore, "parseTokenClaims">["parseTokenClaims"],
 ): SessionManager {
+  let signOutEpoch = 0;
+
   return {
     ...manager,
     async getUser(): Promise<AuthResult> {
-      const live = await manager.getUser();
-      if (live.user !== null) {
-        return live;
-      }
-      const cached = storage.getSession();
-      if (!cached) {
-        return live;
-      }
+      const startEpoch = signOutEpoch;
       try {
-        const claims = parseTokenClaims(cached.accessToken);
-        return {
-          user: cached.user,
-          sessionId: claims.sid,
-          accessToken: cached.accessToken,
-          refreshToken: cached.refreshToken,
-          claims,
-          ...(cached.impersonator ? { impersonator: cached.impersonator } : {}),
-          ...(claims.org_id ? { organizationId: claims.org_id } : {}),
-          ...(claims.role ? { role: claims.role } : {}),
-          ...(claims.roles ? { roles: claims.roles } : {}),
-          ...(claims.permissions ? { permissions: claims.permissions } : {}),
-          ...(claims.entitlements ? { entitlements: claims.entitlements } : {}),
-          ...(claims.feature_flags ? { featureFlags: claims.feature_flags } : {}),
-        };
-      } catch {
-        return live;
+        const live = await manager.getUser();
+        if (signOutEpoch !== startEpoch) {
+          storage.clearSession();
+          return { user: null };
+        }
+        if (live.user !== null) {
+          return live;
+        }
+        return readCachedAuthResult(storage, parseTokenClaims) ?? live;
+      } catch (error) {
+        if (signOutEpoch !== startEpoch) {
+          storage.clearSession();
+          return { user: null };
+        }
+        const cached = readCachedAuthResult(storage, parseTokenClaims);
+        if (cached) {
+          return cached;
+        }
+        throw error;
       }
+    },
+    async getAccessToken(): Promise<string | null> {
+      const startEpoch = signOutEpoch;
+      const token = await manager.getAccessToken();
+      if (signOutEpoch !== startEpoch) {
+        storage.clearSession();
+        return null;
+      }
+      return token;
+    },
+    async signOut(opts?: { returnTo?: string }): Promise<{ logoutUrl: string }> {
+      signOutEpoch += 1;
+      const result = await manager.signOut(opts);
+      storage.clearSession();
+      return result;
     },
   };
 }
@@ -138,11 +177,11 @@ class DesktopWorkosCallbackError extends Schema.TaggedError<DesktopWorkosCallbac
   "DesktopWorkosCallbackError",
   {
     code: Schema.String,
-    detail: Schema.String,
+    cause: Schema.Defect(),
   },
 ) {
   override get message(): string {
-    return this.detail;
+    return `WorkOS OAuth callback completion failed (${this.code}).`;
   }
 }
 
@@ -197,31 +236,33 @@ function createCallbackHandler(input: {
     }
 
     const parsed = parseCallback(url);
-    const errorDescription = readCallbackErrorDescription(url);
 
     if (parsed.error) {
-      yield* Effect.logWarning("WorkOS OAuth callback returned an error", {
-        error: parsed.error,
-        ...(errorDescription ? { description: errorDescription } : {}),
-      });
+      const code = sanitizeCallbackCode(parsed.error);
+      yield* Effect.logWarning("WorkOS OAuth callback returned an error", { code });
       input.broadcastError({
-        code: parsed.error,
-        message: errorDescription ?? parsed.error,
+        code,
+        message: "Sign-in could not be completed. Try again.",
       });
       return true;
     }
 
     if (!parsed.code) {
+      yield* Effect.logWarning("WorkOS OAuth callback missing authorization code");
+      input.broadcastError({
+        code: "INVALID_CALLBACK",
+        message: "Sign-in callback was incomplete. Try again.",
+      });
       return true;
     }
 
     const code = parsed.code;
     yield* Effect.tryPromise({
       try: () => input.sessionManager.completeCallback(code, parsed.state),
-      catch: (error) =>
+      catch: (cause) =>
         new DesktopWorkosCallbackError({
-          code: error instanceof Error ? error.name : "CallbackError",
-          detail: error instanceof Error ? error.message : String(error),
+          code: cause instanceof Error ? sanitizeCallbackCode(cause.name) : "CallbackError",
+          cause,
         }),
     }).pipe(
       Effect.tap((auth) =>
@@ -233,9 +274,12 @@ function createCallbackHandler(input: {
         Effect.gen(function* () {
           yield* Effect.logWarning("WorkOS OAuth callback completion failed", {
             code: error.code,
-            message: error.detail,
+            cause: error.cause,
           });
-          input.broadcastError({ code: error.code, message: error.detail });
+          input.broadcastError({
+            code: error.code,
+            message: "Could not complete sign-in. Try again.",
+          });
         }),
       ),
     );
@@ -275,7 +319,7 @@ export const make = Effect.fn("desktop.workosAuth.make")(function* (
   const redirectUri = getWorkosRedirectUri(environment.isDevelopment);
   const tokenDirectory = path.resolve(environment.stateDir, "workos");
 
-  const { handleCallbackUrl } = yield* Effect.acquireRelease(
+  const initialized = yield* Effect.acquireRelease(
     Effect.try({
       try: () => {
         const storage = createDesktopWorkosStorage({
@@ -315,10 +359,17 @@ export const make = Effect.fn("desktop.workosAuth.make")(function* (
           broadcastError: emitAuthError,
         });
         const removeCeremonyCallback = ceremony.onCallback((callbackUrl) => {
-          void runPromise(handleCallback(callbackUrl).pipe(Effect.catchCause(() => Effect.void)));
+          void runPromise(
+            handleCallback(callbackUrl).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("WorkOS ceremony callback failed", cause),
+              ),
+            ),
+          );
         });
 
         return {
+          isConfigured: true as const,
           handleCallbackUrl: handleCallback,
           cleanup: () => {
             removeIpcHandlers();
@@ -332,13 +383,30 @@ export const make = Effect.fn("desktop.workosAuth.make")(function* (
           isDevelopment: environment.isDevelopment,
           cause,
         }),
-    }),
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.gen(function* () {
+          yield* Effect.logWarning(
+            "WorkOS desktop auth failed to initialize; continuing in local-only mode",
+            { message: error.message, cause: error.cause },
+          );
+          const cleanup = registerUnconfiguredIpcHandlers(ipcMain);
+          return {
+            isConfigured: false as const,
+            handleCallbackUrl: Effect.fn("desktop.workosAuth.fallbackCallback")(() =>
+              Effect.succeed(false),
+            ),
+            cleanup,
+          };
+        }),
+      ),
+    ),
     (runtime) => Effect.sync(() => runtime.cleanup()),
   );
 
   return DesktopWorkosAuth.of({
-    isConfigured: true,
-    handleCallbackUrl,
+    isConfigured: initialized.isConfigured,
+    handleCallbackUrl: initialized.handleCallbackUrl,
   });
 });
 

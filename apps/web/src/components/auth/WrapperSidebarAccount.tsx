@@ -39,7 +39,11 @@ export function WrapperSidebarAccount() {
             size="icon-xs"
             variant="ghost"
             aria-label={gt`Sign out`}
-            onClick={() => void signOut()}
+            onClick={() => {
+              void signOut().catch((error: unknown) => {
+                console.error("Sign-out failed", error);
+              });
+            }}
           >
             <LogOutIcon className="size-3.5" />
           </Button>

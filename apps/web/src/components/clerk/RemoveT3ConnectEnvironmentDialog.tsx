@@ -38,8 +38,6 @@ export function RemoveT3ConnectEnvironmentDialog({
   ) {
     setShown({ label: environmentLabel, registration });
   }
-  const accountPageLink = gt`T3 Connect settings`;
-
   return (
     <>
       <AlertDialog
@@ -60,17 +58,11 @@ export function RemoveT3ConnectEnvironmentDialog({
             </AlertDialogDescription>
             <AlertDialogDescription>
               {shown.registration === "registered" ? (
-                <T>
-                  It stays on your T3 Connect account and keeps its host space. Deregister it in{" "}
-                  <Var>{accountPageLink}</Var> to free it.
-                </T>
+                <T>It stays registered on your cloud account until deregistered there.</T>
               ) : shown.registration === "unregistered" ? (
-                gt`It's no longer on your T3 Connect account.`
+                gt`It's no longer on your cloud account.`
               ) : (
-                <T>
-                  This doesn't change your T3 Connect account. To deregister it there, use{" "}
-                  <Var>{accountPageLink}</Var>.
-                </T>
+                <T>This only removes the connection from this device.</T>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>

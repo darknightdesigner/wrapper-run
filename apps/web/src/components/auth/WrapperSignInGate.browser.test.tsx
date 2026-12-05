@@ -69,13 +69,13 @@ describe("WrapperSignInGate", () => {
     expect(screen.getByText("App workspace").query()).toBeNull();
   });
 
-  it("strips the internal authkit-electron prefix from displayed errors", async () => {
+  it("renders auth errors in an alert region", async () => {
     await using screen = await render(
       <WrapperAuthProvider
         value={makeAuthState({
           isConfigured: true,
           isSignedIn: false,
-          error: "[authkit-electron] signIn failed: Browser sign-in was cancelled.",
+          error: "Browser sign-in was cancelled.",
         })}
       >
         <WrapperSignInGate>
@@ -84,7 +84,9 @@ describe("WrapperSignInGate", () => {
       </WrapperAuthProvider>,
     );
 
-    await expect.element(screen.getByText("Browser sign-in was cancelled.")).toBeVisible();
+    await expect.element(screen.getByRole("alert")).toHaveTextContent(
+      "Browser sign-in was cancelled.",
+    );
   });
 
   it("renders children once signed in", async () => {

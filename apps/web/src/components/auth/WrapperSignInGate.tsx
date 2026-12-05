@@ -9,12 +9,6 @@ import { Spinner } from "../ui/spinner";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { useWrapperAuth } from "./WrapperAuthContext";
 
-function formatSignInError(raw: string | null): string | null {
-  if (!raw) return null;
-  const cleaned = raw.replace(/^\[authkit-electron\]\s*signIn failed:\s*/i, "").trim();
-  return cleaned.length > 0 ? cleaned : null;
-}
-
 /** Blocks app entry until signed in whenever WorkOS auth is configured. */
 export function WrapperSignInGate({ children }: { readonly children: ReactNode }) {
   const { isConfigured, isLoaded, isSignedIn, error, signIn } = useWrapperAuth();
@@ -45,7 +39,7 @@ export function WrapperSignInGate({ children }: { readonly children: ReactNode }
     );
   };
 
-  const displayError = formatSignInError(localError ?? error);
+  const displayError = localError ?? error;
 
   return (
     <div className="flex h-dvh min-h-0 w-full flex-col bg-background text-foreground">
@@ -62,7 +56,7 @@ export function WrapperSignInGate({ children }: { readonly children: ReactNode }
           </div>
           {!isLoaded ? (
             <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Spinner size="sm" tone="muted" />
+              <Spinner aria-hidden="true" size="sm" tone="muted" />
               <T>Checking session…</T>
             </div>
           ) : (

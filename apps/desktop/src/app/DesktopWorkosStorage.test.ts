@@ -34,10 +34,16 @@ const sampleSession = {
 describe("createDesktopWorkosStorage", () => {
   it("encrypts and decrypts via OS safeStorage when available", () => {
     const tokenDirectory = makeTempDir();
+    let encryptCalls = 0;
+    let decryptCalls = 0;
     const safeStorage: SafeStorageLike = {
       isEncryptionAvailable: () => true,
-      encryptString: (plainText) => Buffer.from(`wrapped:${plainText}`, "utf8"),
+      encryptString: (plainText) => {
+        encryptCalls += 1;
+        return Buffer.from(`wrapped:${plainText}`, "utf8");
+      },
       decryptString: (encrypted) => {
+        decryptCalls += 1;
         const text = encrypted.toString("utf8");
         if (!text.startsWith("wrapped:")) throw new Error("unexpected ciphertext");
         return text.slice("wrapped:".length);
@@ -46,7 +52,16 @@ describe("createDesktopWorkosStorage", () => {
 
     const storage = createDesktopWorkosStorage({ tokenDirectory, safeStorage });
     storage.setSession(sampleSession);
+    const rawStore = NodeFS.readFileSync(
+      NodePath.join(tokenDirectory, "authkit-session.enc"),
+      "utf8",
+    );
+    expect(rawStore).toContain("os:");
+    expect(rawStore).not.toContain("aes:");
+    expect(encryptCalls).toBeGreaterThan(0);
+
     expect(storage.getSession()).toEqual(sampleSession);
+    expect(decryptCalls).toBeGreaterThan(0);
 
     const password1 = storage.getOrCreateCookiePassword();
     const password2 = storage.getOrCreateCookiePassword();
@@ -56,6 +71,8 @@ describe("createDesktopWorkosStorage", () => {
     storage.setPendingVerifier("state-1", "verifier-abc");
     expect(storage.takePendingVerifier("state-1")).toBe("verifier-abc");
     expect(storage.takePendingVerifier("state-1")).toBeNull();
+    expect(storage.takePendingVerifier("constructor")).toBeNull();
+    expect(storage.takePendingVerifier("toString")).toBeNull();
 
     storage.clearSession();
     expect(storage.getSession()).toBeNull();
@@ -87,12 +104,13 @@ describe("createDesktopWorkosStorage", () => {
     expect(rawStore).not.toContain("refresh_secret_token");
     expect(rawStore).toContain("aes:");
 
+    const persistedPassword = storage.getOrCreateCookiePassword();
     const reloaded = createDesktopWorkosStorage({
       tokenDirectory,
       safeStorage: unavailableSafeStorage,
     });
     expect(reloaded.getSession()).toEqual(sampleSession);
-    expect(reloaded.getOrCreateCookiePassword().length).toBeGreaterThanOrEqual(32);
+    expect(reloaded.getOrCreateCookiePassword()).toBe(persistedPassword);
 
     const availableSafeStorage: SafeStorageLike = {
       isEncryptionAvailable: () => true,

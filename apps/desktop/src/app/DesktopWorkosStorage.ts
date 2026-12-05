@@ -94,9 +94,21 @@ function decryptWithFallbackKey(tokenDirectory: string, encoded: string): string
   }
 }
 
+function isPendingVerifierEntry(value: unknown): value is PendingVerifierEntry {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "value" in value &&
+    "expiresAt" in value &&
+    typeof value.value === "string" &&
+    typeof value.expiresAt === "number" &&
+    Number.isFinite(value.expiresAt)
+  );
+}
+
 function pruneExpiredVerifiers(map: PendingVerifierMap, now: number): void {
   for (const [key, entry] of Object.entries(map)) {
-    if (!entry || entry.expiresAt <= now) {
+    if (!isPendingVerifierEntry(entry) || entry.expiresAt <= now) {
       delete map[key];
     }
   }
@@ -233,18 +245,19 @@ export function createDesktopWorkosStorage(options: DesktopWorkosStorageOptions)
 
     takePendingVerifier(key: string): string | null {
       const map = readPendingVerifiers();
-      const entry = map[key];
-      if (key in map) {
+      const entry: unknown = Object.hasOwn(map, key) ? map[key] : undefined;
+      if (Object.hasOwn(map, key)) {
         delete map[key];
       }
       const now = Date.now();
-      const wasExpired = entry !== undefined && entry.expiresAt <= now;
+      const validEntry = isPendingVerifierEntry(entry) ? entry : null;
+      const wasExpired = validEntry !== null && validEntry.expiresAt <= now;
       pruneExpiredVerifiers(map, now);
       writePendingVerifiers(map);
-      if (!entry || wasExpired) {
+      if (!validEntry || wasExpired) {
         return null;
       }
-      return entry.value;
+      return validEntry.value;
     },
   };
 }

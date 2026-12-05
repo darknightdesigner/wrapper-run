@@ -14,6 +14,12 @@ function normalizeUser(user: ReturnType<typeof useAuth>["user"]): WrapperAuthUse
   };
 }
 
+function formatElectronAuthError(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/^\[authkit-electron\]\s*signIn failed:\s*/i, "").trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
 function ElectronWorkosAuthBridge({ children }: { readonly children: ReactNode }) {
   const { isLoading, user, error, signIn, signOut, getAccessToken } = useAuth();
   const normalizedUser = normalizeUser(user);
@@ -26,8 +32,18 @@ function ElectronWorkosAuthBridge({ children }: { readonly children: ReactNode }
         isSignedIn: normalizedUser !== null,
         user: normalizedUser,
         userId: normalizedUser?.id ?? null,
-        error: error?.message ?? null,
-        signIn: () => signIn(),
+        error: formatElectronAuthError(error?.message),
+        signIn: async () => {
+          try {
+            await signIn();
+          } catch (cause) {
+            const message = cause instanceof Error ? formatElectronAuthError(cause.message) : null;
+            if (message && cause instanceof Error && message !== cause.message) {
+              throw new Error(message, { cause });
+            }
+            throw cause;
+          }
+        },
         signOut: () => signOut(),
         getAccessToken: () => getAccessToken(),
       }}

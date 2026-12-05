@@ -37,6 +37,7 @@ function makeDeepLinksLayer(input: {
   readonly isDevelopment?: boolean;
   readonly events?: string[];
   readonly listeners?: Map<string, (...args: unknown[]) => void>;
+  readonly whenReady?: Effect.Effect<void>;
 }) {
   const events = input.events ?? [];
   const listeners = input.listeners ?? new Map<string, (...args: unknown[]) => void>();
@@ -57,6 +58,7 @@ function makeDeepLinksLayer(input: {
       events.push("requestSingleInstanceLock");
       return requestSingleInstanceLockMock();
     }),
+    whenReady: input.whenReady ?? Effect.void,
     quit: Effect.sync(() => {
       events.push("quit");
     }),
@@ -127,8 +129,13 @@ describe("DesktopDeepLinks", () => {
       const handledCallbacks: string[] = [];
       const revealedWindows: unknown[] = [];
       const revealed = yield* Deferred.make<void>();
+      const appReady = yield* Deferred.make<void>();
       const fakeWindow = { id: "main-window" };
-      const { electronApp, layer } = makeDeepLinksLayer({ isDevelopment: true, listeners });
+      const { electronApp, layer } = makeDeepLinksLayer({
+        isDevelopment: true,
+        listeners,
+        whenReady: Deferred.await(appReady),
+      });
 
       yield* Effect.scoped(
         Effect.gen(function* () {
@@ -167,6 +174,8 @@ describe("DesktopDeepLinks", () => {
             }),
           );
 
+          assert.deepEqual(handledCallbacks, []);
+          yield* Deferred.succeed(appReady, undefined);
           yield* Deferred.await(revealed);
         }).pipe(Effect.provide(layer)),
       ).pipe(Effect.provideService(HostProcess.Arguments, []));

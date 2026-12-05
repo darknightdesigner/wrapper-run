@@ -81,7 +81,7 @@ describe("DesktopWorkosAuth", () => {
     assert.isUndefined(DesktopWorkosAuth.resolveWorkosClientId({}, false, "   "));
   });
 
-  it("keeps cached user signed in during transient offline errors but stays signed out when cleared", async () => {
+  it("keeps cached user signed in on offline null or rejection, stays signed out when cleared, and blocks sign-out races", async () => {
     let cachedSession: {
       accessToken: string;
       refreshToken: string;
@@ -91,8 +91,11 @@ describe("DesktopWorkosAuth", () => {
       refreshToken: "cached_refresh",
       user: { id: "user_1", email: "andres@wrapper.run" },
     };
+    let getUserImpl: () => Promise<{ user: { id: string; email: string } | null }> = async () => ({
+      user: null,
+    });
     const baseManager = {
-      getUser: async () => ({ user: null }),
+      getUser: () => getUserImpl(),
       getAccessToken: async () => null,
       signOut: async () => ({ logoutUrl: "" }),
       switchToOrganization: async () => ({ user: null }),
@@ -100,16 +103,40 @@ describe("DesktopWorkosAuth", () => {
       completeCallback: async () => ({ user: null }),
     };
     const wrapped = DesktopWorkosAuth.withOfflineCachedSession(
-      baseManager,
-      { getSession: () => cachedSession as never },
+      baseManager as never,
+      {
+        getSession: () => cachedSession as never,
+        clearSession: () => {
+          cachedSession = null;
+        },
+      },
       () => ({ sid: "sess_1", sub: "user_1" }) as never,
     );
 
-    const offlineResult = await wrapped.getUser();
-    assert.equal(offlineResult.user?.id, "user_1");
+    const offlineNullResult = await wrapped.getUser();
+    assert.equal(offlineNullResult.user?.id, "user_1");
     assert.isNull(await wrapped.getAccessToken());
 
+    getUserImpl = async () => {
+      throw new Error("ENOTFOUND api.workos.com");
+    };
+    const offlineErrorResult = await wrapped.getUser();
+    assert.equal(offlineErrorResult.user?.id, "user_1");
+
+    // In-flight refresh completing after signOut must not re-authenticate the user.
+    let resolveInFlight!: (value: { user: { id: string; email: string } | null }) => void;
+    getUserImpl = () =>
+      new Promise((resolve) => {
+        resolveInFlight = resolve;
+      });
+    const inFlightGetUser = wrapped.getUser();
+    await wrapped.signOut();
+    resolveInFlight({ user: { id: "user_1", email: "andres@wrapper.run" } });
+    const afterSignOut = await inFlightGetUser;
+    assert.isNull(afterSignOut.user);
+
     cachedSession = null;
+    getUserImpl = async () => ({ user: null });
     const clearedResult = await wrapped.getUser();
     assert.isNull(clearedResult.user);
   });
@@ -142,11 +169,33 @@ describe("DesktopWorkosAuth", () => {
           assert.isFalse(yield* auth.handleCallbackUrl("wrapper-dev://auth/callback?code=1"));
 
           const getUser = handlers.get(IPC_CHANNELS.getUser);
+          const getAccessToken = handlers.get(IPC_CHANNELS.getAccessToken);
+          const signIn = handlers.get(IPC_CHANNELS.signIn);
+          const signOut = handlers.get(IPC_CHANNELS.signOut);
+          const switchToOrganization = handlers.get(IPC_CHANNELS.switchToOrganization);
           assert.isDefined(getUser);
+          assert.isDefined(getAccessToken);
+          assert.isDefined(signIn);
+          assert.isDefined(signOut);
+          assert.isDefined(switchToOrganization);
+
           assert.deepEqual(yield* Effect.promise(async () => getUser!()), {
             ok: true,
             data: { user: null },
           });
+          assert.deepEqual(yield* Effect.promise(async () => getAccessToken!()), {
+            ok: true,
+            data: null,
+          });
+          for (const mutator of [signIn!, signOut!, switchToOrganization!]) {
+            assert.deepEqual(yield* Effect.promise(async () => mutator()), {
+              ok: false,
+              error: {
+                code: "NOT_CONFIGURED",
+                message: "WorkOS sign-in is not configured in this build.",
+              },
+            });
+          }
         }).pipe(Effect.provide(layer)),
       ).pipe(Effect.provideService(HostProcess.Environment, {}));
 
