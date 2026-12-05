@@ -269,15 +269,23 @@ function createFinalFocusTracker(): FinalFocusTracker {
   let popupEl: HTMLElement | null = null;
   let fallbackTarget: HTMLElement | null = null;
   let pendingCloseDetails: FinalFocusCloseDetails | null = null;
+  let pendingCloseTimer: ReturnType<typeof setTimeout> | null = null;
   let handledClose = false;
   let callback: ((closeType: string) => HTMLElement | boolean | null | undefined) | null = null;
+  const clearPendingClose = () => {
+    pendingCloseDetails = null;
+    if (pendingCloseTimer !== null) {
+      clearTimeout(pendingCloseTimer);
+      pendingCloseTimer = null;
+    }
+  };
   const canFocusElement = (el: HTMLElement | null): el is HTMLElement =>
     !!(el && el.isConnected && el !== document.body && !el.closest(":disabled,[inert]")) &&
     (typeof el.checkVisibility !== "function" || el.checkVisibility({ visibilityProperty: true }));
   return {
     capture(el) {
       previousActive = el;
-      pendingCloseDetails = null;
+      clearPendingClose();
       handledClose = false;
     },
     setPopup(el) {
@@ -290,11 +298,18 @@ function createFinalFocusTracker(): FinalFocusTracker {
       callback = fn;
     },
     recordCloseRequest(details) {
+      clearPendingClose();
       pendingCloseDetails = details;
+      pendingCloseTimer = setTimeout(() => {
+        if (pendingCloseDetails === details) {
+          pendingCloseDetails = null;
+        }
+        pendingCloseTimer = null;
+      }, 0);
     },
     consumeCloseRequest() {
       const details = pendingCloseDetails;
-      pendingCloseDetails = null;
+      clearPendingClose();
       return details;
     },
     consumeHandledClose() {
@@ -303,7 +318,7 @@ function createFinalFocusTracker(): FinalFocusTracker {
       return handled;
     },
     runOnClose(details) {
-      pendingCloseDetails = null;
+      clearPendingClose();
       handledClose = true;
       if (!callback) return;
       const isTouch =

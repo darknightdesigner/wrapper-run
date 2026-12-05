@@ -93,12 +93,17 @@ function PreviewCardAnchorVisibilitySync({
   useEffect(() => {
     const resolveAnchorEl = (): Element | null => {
       if (anchor instanceof Element) return anchor;
-      return triggerRef?.current ?? null;
+      if (typeof anchor === "string") return document.querySelector(anchor);
+      return anchor == null ? (triggerRef?.current ?? null) : null;
     };
     const update = () => {
       const popup = popupRef.current;
+      if (!popup) return;
       const anchorEl = resolveAnchorEl();
-      if (!popup || !anchorEl) return;
+      if (!anchorEl) {
+        popup.removeAttribute("data-anchor-hidden");
+        return;
+      }
       popup.toggleAttribute("data-anchor-hidden", isElementClippedByScrollAncestor(anchorEl));
     };
     update();
