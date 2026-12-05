@@ -21,16 +21,17 @@ This skill file must only be modified through a reviewed pull request.
 1. Start from a clean `main` branch and create `port/upstream-YYYY-MM-DD`.
 2. Run the deterministic scanner:
    ```bash
-   node scripts/upstream-t3-port/scan.ts --json --max 100
+   node scripts/upstream-t3-port/scan.ts --json --max 500
    ```
-3. Review every commit with `recommendedAction: "port-pr"` (`low` risk provider-only fixes) first.
-   - Skip commits that are irrelevant to Wrapper's supported providers (Claude Code, Codex, Antigravity) or conflict with Wrapper's WorkOS/branding changes.
+   Check `truncated` in the output; if true, advance in batches with `--base <headSha>` so no commits are missed. Local runs also include `cleanApply` from `git merge-tree`.
+3. Review every commit with `recommendedAction: "port-pr"` (`low` risk supported-provider fixes) first.
+   - Unsupported provider packages (`provider-opencode`, `provider-pi`, `provider-cursor`, `provider-muse`, `provider-kiro`, `provider-fx`) are automatically skipped.
    - Cherry-pick or port clean, self-contained provider fixes one commit at a time (`git cherry-pick -x <sha>` when `upstream` is fetched locally).
-   - For `review-pr` (`high`/`medium` risk touching provider code), do NOT silently include them in a routine port PR. Either list them in the daily report for human triage or open a separate clearly labeled high-risk PR.
+   - For `review-pr` (`high`/`medium` risk touching provider code, orchestration adapters, or generated protocol schemas), do NOT silently include them in a routine port PR. Either list them in the daily report for human triage or open a separate clearly labeled review PR.
 4. Verify before committing:
    - Run `./node_modules/.bin/vp run --filter @t3tools/shared --filter t3 typecheck`
    - Run `./node_modules/.bin/vp lint --report-unused-disable-directives`
-   - Run provider unit tests under `apps/server/src/provider/`
+   - Run relevant provider unit tests under `apps/server/src/provider/`, `packages/provider-core/`, `packages/provider-acp/`, and `packages/effect-acp/`
 5. Update the port log and state:
    - Run `node scripts/upstream-t3-port/scan.ts --record-log --head <last-reviewed-sha>`
    - Annotate `docs/upstream-ports/runs/YYYY-MM-DD.md` with which commits were ported, which were skipped, and why.

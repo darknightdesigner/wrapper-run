@@ -3,15 +3,49 @@ import { assert, describe, it } from "vite-plus/test";
 import { classifyCommit, classifyPaths, formatPortReportMarkdown } from "./classifier.ts";
 
 describe("upstream-t3-port classifier", () => {
-  it("classifies provider-only changes as low risk with port-pr recommendation", () => {
+  it("classifies supported provider-only changes as low risk with port-pr recommendation", () => {
     const result = classifyPaths([
       "apps/server/src/provider/Drivers/claudeDriver.ts",
-      "packages/provider-opencode/src/server/OpenCodeRuntime.ts",
-      "packages/effect-acp/src/_generated/schema-v1.gen.ts",
+      "packages/provider-core/src/server/managedProvider.ts",
+      "packages/provider-acp/src/server/AcpSessionRuntime.ts",
     ]);
     assert.equal(result.risk, "low");
     assert.equal(result.recommendedAction, "port-pr");
     assert.equal(result.touchesProvider, true);
+  });
+
+  it("skips unsupported upstream provider packages", () => {
+    const result = classifyPaths([
+      "packages/provider-opencode/src/server/adapter.ts",
+      "packages/provider-pi/src/server/PiRuntime.ts",
+    ]);
+    assert.equal(result.risk, "skip");
+    assert.equal(result.recommendedAction, "skip");
+    assert.equal(result.touchesProvider, false);
+    assert.include(result.matchedRules, "skip:unsupported-provider");
+  });
+
+  it("promotes generated protocol schema bumps to medium risk review-pr", () => {
+    const result = classifyPaths([
+      "apps/server/src/provider/acp/AntigravityProtocol.ts",
+      "packages/effect-acp/src/_generated/schema-v1.gen.ts",
+      "packages/effect-acp/scripts/generate.ts",
+    ]);
+    assert.equal(result.risk, "medium");
+    assert.equal(result.recommendedAction, "review-pr");
+    assert.equal(result.touchesProvider, true);
+    assert.include(result.matchedRules, "medium-risk:generated-protocol-schema");
+  });
+
+  it("surfaces orchestration-v2 provider adapter fixes as high risk review-pr", () => {
+    const result = classifyPaths([
+      "apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts",
+      "apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts",
+    ]);
+    assert.equal(result.risk, "high");
+    assert.equal(result.recommendedAction, "review-pr");
+    assert.equal(result.touchesProvider, true);
+    assert.include(result.matchedRules, "high-risk:orchestration");
   });
 
   it("always classifies auth, permissions, orchestration, contracts, and database as high risk", () => {
@@ -66,18 +100,21 @@ describe("upstream-t3-port classifier", () => {
     assert.include(result.matchedRules, "high-risk:mixed-provider-and-ui");
   });
 
-  it("formats a structured markdown report", () => {
+  it("formats a structured markdown report with truncation and apply tags", () => {
     const report = formatPortReportMarkdown({
       upstreamRepo: "pingdotgg/t3code",
       upstreamBranch: "main",
       baseSha: "b46456401b35251c28be393915d7e0cc2072394c",
       headSha: "1234567890abcdef1234567890abcdef12345678",
       generatedAt: "2026-12-05T13:00:00.000Z",
+      totalAvailable: 204,
+      truncated: true,
       commits: [
         classifyCommit({
           sha: "1111111111111111111111111111111111111111",
           subject: "fix(provider): handle claude rate limit header",
           files: ["apps/server/src/provider/claudeUsageLimits.ts"],
+          cleanApply: true,
         }),
         classifyCommit({
           sha: "2222222222222222222222222222222222222222",
@@ -89,6 +126,8 @@ describe("upstream-t3-port classifier", () => {
 
     assert.include(report, "Low-risk provider port candidates (`port-pr`): **1**");
     assert.include(report, "Skipped (`skip`): **1**");
+    assert.include(report, "[clean apply]");
+    assert.include(report, "truncated: 204 available");
     assert.include(report, "handle claude rate limit header");
   });
 });

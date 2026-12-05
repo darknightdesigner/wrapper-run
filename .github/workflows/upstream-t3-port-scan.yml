@@ -8,7 +8,7 @@ on:
       max_commits:
         description: "Maximum upstream commits to scan"
         required: false
-        default: "100"
+        default: "500"
 
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
       - name: Run deterministic upstream T3 port scan
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          MAX_COMMITS: ${{ inputs.max_commits || '100' }}
+          MAX_COMMITS: ${{ inputs.max_commits || '500' }}
         run: |
           node scripts/upstream-t3-port/scan.ts --markdown --max "$MAX_COMMITS" > upstream-port-report.md
           cat upstream-port-report.md >> "$GITHUB_STEP_SUMMARY"

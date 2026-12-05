@@ -9,6 +9,7 @@ export interface UpstreamCommit {
   readonly authoredAt?: string;
   readonly url?: string;
   readonly files: ReadonlyArray<string>;
+  readonly cleanApply?: boolean;
 }
 
 export interface CommitClassification {
@@ -29,6 +30,8 @@ export interface PortRunReport {
   readonly baseSha: string;
   readonly headSha: string;
   readonly generatedAt: string;
+  readonly totalAvailable?: number;
+  readonly truncated?: boolean;
   readonly commits: ReadonlyArray<ClassifiedCommit>;
 }
 
@@ -42,9 +45,22 @@ const normalizePath = (filePath: string) => filePath.replaceAll("\\", "/").repla
 
 const PROVIDER_PATTERNS: ReadonlyArray<(p: string) => boolean> = [
   (p) => p.startsWith("apps/server/src/provider/"),
-  (p) => /^packages\/provider-[^/]+\//.test(p),
+  (p) => p.startsWith("apps/server/src/orchestration-v2/Adapters/"),
+  (p) => p.startsWith("packages/provider-core/"),
+  (p) => p.startsWith("packages/provider-acp/"),
+  (p) => p.startsWith("packages/provider-acp-registry/"),
+  (p) => p.startsWith("packages/provider-testing/"),
   (p) => p.startsWith("packages/effect-acp/"),
   (p) => p.startsWith("packages/effect-codex-app-server/"),
+];
+
+const MEDIUM_RISK_RULES: ReadonlyArray<PathRule> = [
+  {
+    id: "medium-risk:generated-protocol-schema",
+    reason: "Touches generated protocol schemas or schema generators; review separately",
+    matches: (p) =>
+      /(^|\/)_generated\//.test(p) || /^packages\/effect-(acp|codex-app-server)\/scripts\//.test(p),
+  },
 ];
 
 const HIGH_RISK_RULES: ReadonlyArray<PathRule> = [
@@ -117,6 +133,17 @@ const SKIP_RULES: ReadonlyArray<PathRule> = [
       p.startsWith(".agents/skills/upstream-t3-port/"),
   },
   {
+    id: "skip:unsupported-provider",
+    reason: "Touches an upstream provider package not supported by Wrapper",
+    matches: (p) =>
+      p.startsWith("packages/provider-opencode/") ||
+      p.startsWith("packages/provider-pi/") ||
+      p.startsWith("packages/provider-cursor/") ||
+      p.startsWith("packages/provider-muse/") ||
+      p.startsWith("packages/provider-kiro/") ||
+      p.startsWith("packages/provider-fx/"),
+  },
+  {
     id: "skip:web-screens",
     reason: "Touches web UI screens (stopped pulling upstream UI screens per ADR-0053)",
     matches: (p) => p.startsWith("apps/web/"),
@@ -146,6 +173,7 @@ export function classifyPaths(files: ReadonlyArray<string>): CommitClassificatio
 
   const touchesProvider = normalized.some(isProviderPath);
   let hasHighRisk = false;
+  let hasMediumRisk = false;
   let hasSkipped = false;
   let hasNonProviderNonSkip = false;
 
@@ -172,6 +200,14 @@ export function classifyPaths(files: ReadonlyArray<string>): CommitClassificatio
       }
     }
     if (matchedSkip) continue;
+
+    for (const rule of MEDIUM_RISK_RULES) {
+      if (rule.matches(filePath)) {
+        hasMediumRisk = true;
+        matchedRuleIds.add(rule.id);
+        reasons.add(rule.reason);
+      }
+    }
 
     if (!isProviderPath(filePath)) {
       hasNonProviderNonSkip = true;
@@ -200,12 +236,22 @@ export function classifyPaths(files: ReadonlyArray<string>): CommitClassificatio
     };
   }
 
-  if (touchesProvider && !hasNonProviderNonSkip) {
+  if (touchesProvider && !hasNonProviderNonSkip && !hasMediumRisk) {
     matchedRuleIds.add("low-risk:provider-only");
-    reasons.add("Scoped strictly to provider runtime / provider-core");
+    reasons.add("Scoped strictly to supported provider runtime / provider-core");
     return {
       risk: "low",
       recommendedAction: "port-pr",
+      touchesProvider: true,
+      matchedRules: [...matchedRuleIds],
+      reasons: [...reasons],
+    };
+  }
+
+  if (touchesProvider && hasMediumRisk && !hasNonProviderNonSkip) {
+    return {
+      risk: "medium",
+      recommendedAction: "review-pr",
       touchesProvider: true,
       matchedRules: [...matchedRuleIds],
       reasons: [...reasons],
@@ -260,7 +306,11 @@ export function formatPortReportMarkdown(report: PortRunReport): string {
     "",
     `- Upstream: \`${report.upstreamRepo}@${report.upstreamBranch}\``,
     `- Range: \`${report.baseSha.slice(0, 9)}..${report.headSha.slice(0, 9)}\``,
-    `- Total commits scanned: **${report.commits.length}**`,
+    `- Total commits scanned: **${report.commits.length}**${
+      report.truncated && report.totalAvailable !== undefined
+        ? ` (truncated: ${report.totalAvailable} available; re-run with higher \`--max\` or advance in batches)`
+        : ""
+    }`,
     `- Low-risk provider port candidates (\`port-pr\`): **${portCandidates.length}**`,
     `- Provider-adjacent review candidates (\`review-pr\`): **${reviewCandidates.length}**`,
     `- Skipped (\`skip\`): **${skipped.length}**`,
@@ -278,8 +328,10 @@ export function formatPortReportMarkdown(report: PortRunReport): string {
         ? `[\`${item.sha.slice(0, 9)}\`](${item.url})`
         : `\`${item.sha.slice(0, 9)}\``;
       const reasonText = item.classification.reasons.join("; ");
+      const applyTag =
+        item.cleanApply === undefined ? "" : item.cleanApply ? " [clean apply]" : " [conflicts]";
       lines.push(
-        `- ${shaLink} (${item.classification.risk}): ${item.subject} | ${reasonText} (${item.files.length} files)`,
+        `- ${shaLink} (${item.classification.risk})${applyTag}: ${item.subject} | ${reasonText} (${item.files.length} files)`,
       );
     }
     lines.push("");
