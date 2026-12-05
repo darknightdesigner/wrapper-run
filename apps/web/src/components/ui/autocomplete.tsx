@@ -17,6 +17,7 @@ import * as React from "react";
 
 import { Input } from "~/components/ui/input";
 import {
+  defaultPortalContainer,
   definedProps,
   renderElement,
   toUiSdkAnchor,
@@ -75,9 +76,7 @@ type AutocompleteProps<Item = string> = Omit<
   onOpenChange?:
     | ((open: boolean, details: CompatChangeDetails<AutocompleteOpenChangeReason>) => void)
     | undefined;
-  onValueChange?:
-    | ((value: string, details: AutocompleteValueChangeDetails) => void)
-    | undefined;
+  onValueChange?: ((value: string, details: AutocompleteValueChangeDetails) => void) | undefined;
   onItemHighlighted?:
     | ((value: Item | undefined, details: AutocompleteHighlightDetails) => void)
     | undefined;
@@ -239,6 +238,7 @@ function AutocompletePopup({
     align,
     alignOffset,
     anchor: toUiSdkAnchor(anchor),
+    container: props.container ?? defaultPortalContainer(),
     side,
     sideOffset,
   });

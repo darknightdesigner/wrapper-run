@@ -8,14 +8,18 @@ import {
 } from "@ui-sdk/react/dialog";
 import { useGT } from "gt-react";
 import { XIcon } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { use, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { ControlledOpenContext, renderRetainedPopup } from "~/components/ui/dialog";
+import { assignRef, ControlledOpenContext, renderRetainedPopup } from "~/components/ui/dialog";
 import {
+  CaptureActiveBeforeOpen,
+  createFinalFocusTracker,
+  defaultPortalContainer,
   definedProps,
-  toUiSdkFinalFocus,
+  FinalFocusTrackerContext,
   toUiSdkInitialFocus,
+  useCompatFinalFocus,
   withDataSlot,
   type CompatFinalFocus,
   type CompatInitialFocus,
@@ -23,10 +27,29 @@ import {
 } from "~/components/ui/primitive";
 import { cn } from "~/lib/utils";
 
-function Sheet(props: UiSdkProps<typeof SheetPrimitive>) {
+function Sheet({ onOpenChange, container, ...props }: UiSdkProps<typeof SheetPrimitive>) {
+  const [finalFocusTracker] = useState(createFinalFocusTracker);
   return (
     <ControlledOpenContext value={props.open}>
-      <SheetPrimitive {...definedProps(props)} />
+      <FinalFocusTrackerContext value={finalFocusTracker}>
+        <CaptureActiveBeforeOpen open={props.open} tracker={finalFocusTracker} />
+        <SheetPrimitive
+          {...definedProps({
+            ...props,
+            container: container ?? defaultPortalContainer(),
+          })}
+          onOpenChange={(open, details) => {
+            if (open) {
+              finalFocusTracker.capture(
+                document.activeElement instanceof HTMLElement ? document.activeElement : null,
+              );
+            } else {
+              finalFocusTracker.runOnClose(details);
+            }
+            onOpenChange?.(open, details);
+          }}
+        />
+      </FinalFocusTrackerContext>
     </ControlledOpenContext>
   );
 }
@@ -35,11 +58,7 @@ function SheetPortal({ children }: { children?: ReactNode; keepMounted?: boolean
   return <>{children}</>;
 }
 
-function SheetBackdrop({
-  className,
-  render,
-  ...props
-}: UiSdkProps<typeof SheetBackdropPrimitive>) {
+function SheetBackdrop({ className, render, ...props }: UiSdkProps<typeof SheetBackdropPrimitive>) {
   return (
     <SheetBackdropPrimitive
       className={cn(
@@ -75,21 +94,36 @@ function SheetPopup({
   variant = "default",
   initialFocus,
   finalFocus,
+  ref,
   style,
   render,
+  "data-slot": dataSlot = "sheet-popup",
   ...props
-}: SheetPopupProps) {
+}: SheetPopupProps & { "data-slot"?: string | undefined }) {
   const gt = useGT();
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const finalFocusTracker = use(FinalFocusTrackerContext);
   const transitionStyle =
     transitionDurationMs === undefined
       ? undefined
       : ({ transitionDuration: `${transitionDurationMs}ms` } satisfies CSSProperties);
   const instant = transitionDurationMs === 0;
+  const resolvedFinalFocus = useCompatFinalFocus(finalFocus, finalFocusTracker);
+  const defaultInitialFocus = () => {
+    const popup = popupRef.current;
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    if (popup && active instanceof HTMLElement && active !== popup && popup.contains(active)) {
+      return active;
+    }
+    return undefined;
+  };
+  const resolvedInitialFocus =
+    (initialFocus !== undefined ? toUiSdkInitialFocus(initialFocus) : undefined) ??
+    defaultInitialFocus;
 
   const primitiveProps = definedProps({
     ...props,
-    finalFocus: toUiSdkFinalFocus(finalFocus),
-    initialFocus: toUiSdkInitialFocus(initialFocus),
+    finalFocus: resolvedFinalFocus,
     keepMounted,
     style: transitionStyle || style ? { ...transitionStyle, ...style } : undefined,
   });
@@ -105,6 +139,10 @@ function SheetPopup({
         style={transitionStyle}
       />
       <SheetContentPrimitive
+        ref={(node) => {
+          popupRef.current = node;
+          assignRef(ref, node);
+        }}
         className={cn(
           "fixed z-(--z-sheet) flex max-h-full min-h-0 min-w-0 flex-col bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 transition-[opacity,translate] duration-200 ease-in-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:before:hidden dark:before:shadow-[0_-1px_--theme(--color-white/6%)] [-webkit-app-region:no-drag]",
           side === "bottom" &&
@@ -127,10 +165,9 @@ function SheetPopup({
           className,
         )}
         render={
-          keepMounted
-            ? withDataSlot("sheet-popup", render)
-            : renderRetainedPopup("sheet-popup", render)
+          keepMounted ? withDataSlot(dataSlot, render) : renderRetainedPopup(dataSlot, render)
         }
+        initialFocus={resolvedInitialFocus}
         {...primitiveProps}
       >
         {children}

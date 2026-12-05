@@ -20,6 +20,7 @@ import { useImperativeHandle, useRef, useState } from "react";
 import type * as React from "react";
 
 import {
+  defaultPortalContainer,
   definedProps,
   mergeProps,
   renderElement,
@@ -70,7 +71,13 @@ function normalizeSelectItems<Value>(
 type SelectSharedProps<Value, Multiple extends boolean | undefined> = AllowUndefinedOptional<
   Omit<
     SelectOptions<Value, false>,
-    "items" | "multiple" | "value" | "defaultValue" | "onOpenChange" | "onValueChange" | "controller"
+    | "items"
+    | "multiple"
+    | "value"
+    | "defaultValue"
+    | "onOpenChange"
+    | "onValueChange"
+    | "controller"
   >
 > & {
   children?: React.ReactNode;
@@ -161,9 +168,7 @@ function Select<Value = string, Multiple extends boolean | undefined = false>({
           ? {
               onValueChange: (
                 nextValue: unknown,
-                details: Parameters<
-                  NonNullable<SelectOptions<Value, false>["onValueChange"]>
-                >[1],
+                details: Parameters<NonNullable<SelectOptions<Value, false>["onValueChange"]>>[1],
               ) => {
                 (
                   onValueChange as (
@@ -273,9 +278,7 @@ function SelectValue<Value = any>({
       render={withDataSlot("select-value", render, "span")}
       {...definedProps(props)}
     >
-      {typeof children === "function"
-        ? (state) => children(state.value as Value)
-        : children}
+      {typeof children === "function" ? (state) => children(state.value as Value) : children}
     </SelectValuePrimitive>
   );
 }
@@ -304,6 +307,7 @@ function SelectPopup({
     alignItemWithTrigger,
     alignOffset,
     anchor: toUiSdkAnchor(anchor),
+    container: props.container ?? defaultPortalContainer(),
     side,
     sideOffset,
   });

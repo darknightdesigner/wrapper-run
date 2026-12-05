@@ -23,6 +23,7 @@ import * as React from "react";
 import { assignRef } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import {
+  defaultPortalContainer,
   definedProps,
   renderElement,
   toUiSdkAnchor,
@@ -57,6 +58,8 @@ interface ComboboxContextValue {
   controller: ComboboxController<unknown, boolean> | null;
   filteredItems: ReadonlyArray<unknown> | undefined;
   itemToLabel: ((item: unknown) => string) | undefined;
+  itemToValue: ((item: unknown) => string) | undefined;
+  onReselect: ((value: unknown, event: MouseEvent) => void) | undefined;
 }
 
 const ComboboxContext = React.createContext<ComboboxContextValue>({
@@ -67,6 +70,8 @@ const ComboboxContext = React.createContext<ComboboxContextValue>({
   controller: null,
   filteredItems: undefined,
   itemToLabel: undefined,
+  itemToValue: undefined,
+  onReselect: undefined,
 });
 
 function highlightReasonFromEvent(event: Event | undefined): "keyboard" | "pointer" | "none" {
@@ -248,6 +253,22 @@ function Combobox<Value = string, Multiple extends boolean | undefined = false>(
     controller: controller as unknown as ComboboxController<unknown, boolean>,
     filteredItems,
     itemToLabel: labelFn as ((item: unknown) => string) | undefined,
+    itemToValue: valueFn as ((item: unknown) => string) | undefined,
+    onReselect:
+      !props.multiple && onValueChange
+        ? (nextValue, event) => {
+            onValueChange(
+              nextValue as ComboboxValueFor<Value, Multiple>,
+              withCompatChangeDetails({
+                reason: "item-press",
+                event,
+                source: "mouse",
+                canceled: false,
+                cancel: () => {},
+              }),
+            );
+          }
+        : undefined,
   };
 
   const primitiveProps = definedProps({
@@ -411,10 +432,7 @@ function ComboboxInput({
   );
 }
 
-function ComboboxSearchInput({
-  ref,
-  ...props
-}: React.ComponentProps<typeof ComboboxInput>) {
+function ComboboxSearchInput({ ref, ...props }: React.ComponentProps<typeof ComboboxInput>) {
   return (
     <label className="block min-w-0 shrink-0 cursor-text px-3 pt-2.5">
       <div className="relative -translate-y-px border-b border-border/70 pb-1.5 transition-colors focus-within:border-ring">
@@ -427,9 +445,11 @@ function ComboboxSearchInput({
           ref={(node) => {
             assignRef(ref, node);
             if (node?.closest('[data-slot="combobox-content"]')) {
-              queueMicrotask(() => {
+              const focusInput = () => {
                 if (node.isConnected) node.focus({ preventScroll: true });
-              });
+              };
+              queueMicrotask(focusInput);
+              requestAnimationFrame(focusInput);
             }
           }}
           className="flex w-full [&_input]:h-6.5 [&_input]:ps-5 [&_input]:font-sans [&_input]:leading-6.5"
@@ -506,6 +526,7 @@ function ComboboxPopup({
     align,
     alignOffset,
     anchor: toUiSdkAnchor(anchor),
+    container: props.container ?? defaultPortalContainer(),
     side,
     sideOffset,
   });
@@ -513,12 +534,32 @@ function ComboboxPopup({
   return (
     <ComboboxContentPrimitive
       className={cn(
-        "z-[130] dropdown-glass relative flex max-h-[min(var(--available-height),23rem)] min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) select-none rounded-lg shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] transition-[scale,opacity] data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0 dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)]",
+        "z-[130] dropdown-glass fixed flex max-h-[min(var(--available-height),23rem)] min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) select-none rounded-lg shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] transition-[scale,opacity] data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0 dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)]",
         className,
       )}
-      render={(contentProps, state) =>
-        renderElement("div", { ...contentProps, role: "presentation" }, render, state)
-      }
+      render={(contentProps, state) => {
+        const hasDialogLabel =
+          props["aria-label"] !== undefined || props["aria-labelledby"] !== undefined;
+        return renderElement(
+          "div",
+          {
+            ...contentProps,
+            ...(hasDialogLabel
+              ? {
+                  role: "dialog",
+                  ...(props["aria-label"] !== undefined
+                    ? { "aria-label": props["aria-label"] }
+                    : {}),
+                  ...(props["aria-labelledby"] !== undefined
+                    ? { "aria-labelledby": props["aria-labelledby"] }
+                    : {}),
+                }
+              : { role: "presentation" }),
+          },
+          render,
+          state,
+        );
+      }}
       {...primitiveProps}
     >
       <OpenPopupRegistration />
@@ -543,6 +584,7 @@ function ComboboxItem<T = string>({
   selectedFill = true,
   label,
   value,
+  onClick,
   render,
   ...props
 }: Omit<UiSdkProps<typeof ComboboxItemPrimitive<T>>, "value"> & {
@@ -551,7 +593,7 @@ function ComboboxItem<T = string>({
   /** Off for rows that mark selection themselves, so a fill only means hover or highlight. */
   selectedFill?: boolean | undefined;
 }) {
-  const { itemToLabel } = React.use(ComboboxContext);
+  const { itemToLabel, itemToValue, controller, multiple, onReselect } = React.use(ComboboxContext);
   const resolvedLabel = label ?? (itemToLabel ? itemToLabel(value) : undefined);
   const primitiveProps = definedProps({
     ...props,
@@ -566,6 +608,21 @@ function ComboboxItem<T = string>({
         selectedFill && "data-selected:bg-foreground/[0.06]",
         className,
       )}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented || props.disabled || multiple || !onReselect || !controller) {
+          return;
+        }
+        const current = controller.getValue();
+        const same =
+          Object.is(current, value) ||
+          (current != null &&
+            itemToValue !== undefined &&
+            itemToValue(current) === itemToValue(value));
+        if (same) {
+          onReselect(value, event.nativeEvent);
+        }
+      }}
       render={withDataSlot("combobox-item", render)}
       {...(primitiveProps as unknown as React.ComponentProps<typeof ComboboxItemPrimitive<T>>)}
     >

@@ -68,7 +68,7 @@ it.each([
     await vi.waitFor(() => expect(onScroll).toHaveBeenCalledOnce());
 
     if (c.keptOpen) await expect.element(page.getByText("Description")).toBeVisible();
-    else await expect.element(page.getByText("Description")).not.toBeVisible();
+    else await expect.element(page.getByText("Description")).not.toBeInTheDocument();
   },
 );
 
@@ -97,7 +97,7 @@ it("closes a hovered tooltip when the combobox list scrolls under a stationary p
   await expect.element(tooltip).toBeVisible();
 
   trigger.element().closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!.scrollTop = 1;
-  await expect.element(tooltip).not.toBeVisible();
+  await expect.element(tooltip).not.toBeInTheDocument();
 
   await userEvent.unhover(trigger);
   await userEvent.hover(trigger);
@@ -141,11 +141,11 @@ it("keeps a fading shared tooltip in place when the combobox list scrolls", asyn
   let movement = 0;
   await vi.waitFor(
     () => {
-      if (!popup.hidden && Number(getComputedStyle(popup).opacity) > 0.05) {
+      if (popup.isConnected && Number(getComputedStyle(popup).opacity) > 0.05) {
         if (popup.hasAttribute("data-ending-style")) fadingSamples++;
         movement = Math.max(movement, Math.abs(popup.getBoundingClientRect().top - opened));
       }
-      expect(popup.hidden).toBe(true);
+      expect(popup.isConnected).toBe(false);
     },
     { interval: 5 },
   );
@@ -251,7 +251,7 @@ it("jumps between a row's side card and its button's tooltip instead of sliding 
   );
   // The popup switches anchors while open, so a sliding positioner would cross the row.
   const slides = () =>
-    getComputedStyle(document.querySelector("[data-slot=tooltip-popup]")!)
+    getComputedStyle(document.querySelector("[data-slot=tooltip-positioner]")!)
       .transitionProperty.split(", ")
       .some((property) => ["top", "left", "transform"].includes(property));
 
@@ -287,7 +287,7 @@ it("closes the shared tooltip when its open trigger is removed", async () => {
 
   // A refresh drops the reaction under the pointer; a removed trigger fires no pointerleave.
   await screen.rerender(tree(false));
-  await expect.element(page.getByText("Ada reacted")).not.toBeVisible();
+  await expect.element(page.getByText("Ada reacted")).not.toBeInTheDocument();
 });
 
 it("closes the shared tooltip when its control becomes disabled", async () => {
@@ -307,7 +307,7 @@ it("closes the shared tooltip when its control becomes disabled", async () => {
   await expect.element(page.getByText("Refresh status")).toBeVisible();
 
   await screen.rerender(tree(true));
-  await expect.element(page.getByText("Refresh status")).not.toBeVisible();
+  await expect.element(page.getByText("Refresh status")).not.toBeInTheDocument();
 });
 
 it("keeps another trigger's pending open when a trigger is disabled", async () => {
@@ -430,5 +430,5 @@ it("closes a nested tooltip when exiting both nested and enclosing triggers dire
   await expect.element(page.getByText("Settle thread")).toBeVisible();
 
   await userEvent.hover(screen.getByRole("button", { name: "Outside" }));
-  await expect.element(page.getByText("Settle thread")).not.toBeVisible();
+  await expect.element(page.getByText("Settle thread")).not.toBeInTheDocument();
 });

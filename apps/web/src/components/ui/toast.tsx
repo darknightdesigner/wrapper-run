@@ -133,8 +133,7 @@ function toCoreToastOptions(
 ): ToastOptions<ReactNode> {
   const nextMeta: InternalToastMeta = {
     userData: options.data !== undefined ? options.data : previousMeta?.userData,
-    actionProps:
-      "actionProps" in options ? options.actionProps : previousMeta?.actionProps,
+    actionProps: "actionProps" in options ? options.actionProps : previousMeta?.actionProps,
     positionerProps:
       options.positionerProps !== undefined
         ? options.positionerProps
@@ -168,17 +167,35 @@ interface CompatToastManager {
   add: (options: ToastManagerAddOptions<ThreadToastData>) => string;
   update: (id: string, options: ToastManagerUpdateOptions<ThreadToastData>) => void;
   close: (id?: string) => void;
+  setDefaultTimeout: (timeout: number | undefined) => void;
   readonly toaster: ReturnType<typeof createToaster<ReactNode>>;
+}
+
+function clearToastAnnouncers(text?: string) {
+  if (typeof document === "undefined") return;
+  for (const node of document.querySelectorAll<HTMLElement>("[data-ui-sdk-announcer]")) {
+    if (!text || node.textContent === text) {
+      node.textContent = "";
+    }
+  }
 }
 
 function createCompatToastManager(): CompatToastManager {
   const toaster = createToaster<ReactNode>({ duration: 5000 });
   const metaById = new Map<string, InternalToastMeta>();
+  let defaultTimeout: number | undefined;
 
   return {
     toaster,
+    setDefaultTimeout(timeout) {
+      defaultTimeout = timeout;
+    },
     add(options) {
-      const coreOptions = toCoreToastOptions(options);
+      const effectiveOptions =
+        options.timeout === undefined && defaultTimeout !== undefined
+          ? { ...options, timeout: defaultTimeout }
+          : options;
+      const coreOptions = toCoreToastOptions(effectiveOptions);
       const id = toaster(coreOptions);
       if (coreOptions.data) {
         metaById.set(id, coreOptions.data as InternalToastMeta);
@@ -195,11 +212,22 @@ function createCompatToastManager(): CompatToastManager {
     },
     close(id) {
       if (id !== undefined) {
+        const existing = toaster.toasts().find((entry) => entry.id === id);
+        const titleText = typeof existing?.title === "string" ? existing.title : undefined;
         metaById.delete(id);
         toaster.dismiss(id);
+        clearToastAnnouncers(titleText);
+        if (titleText) {
+          setTimeout(() => {
+            if (!toaster.toasts().some((entry) => entry.title === titleText)) {
+              clearToastAnnouncers(titleText);
+            }
+          }, 120);
+        }
       } else {
         metaById.clear();
         toaster.dismiss();
+        clearToastAnnouncers();
       }
     },
   };
@@ -248,10 +276,12 @@ function createAnchoredToastStore() {
     emit();
   };
 
+  let defaultTimeout: number | undefined;
+
   const scheduleDismiss = (id: string, timeoutMs: number | undefined) => {
     const existingTimer = timers.get(id);
     if (existingTimer !== undefined) clearTimeout(existingTimer);
-    const ms = timeoutMs === undefined ? 5000 : timeoutMs;
+    const ms = timeoutMs === undefined ? (defaultTimeout ?? 5000) : timeoutMs;
     if (ms <= 0 || !Number.isFinite(ms)) return;
     timers.set(
       id,
@@ -262,6 +292,9 @@ function createAnchoredToastStore() {
   };
 
   return {
+    setDefaultTimeout(timeout: number | undefined) {
+      defaultTimeout = timeout;
+    },
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
@@ -336,7 +369,7 @@ function errorDescriptionClampClass(type: unknown, description: unknown): string
   return "line-clamp-4";
 }
 
-const toastCornerDismissClass = "absolute z-20 -top-1.5 -right-1.5";
+const toastCornerDismissClass = "pointer-events-auto absolute z-20 -top-1.5 -right-1.5";
 const toastCornerOrbClass = cn(
   "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-popover/92 text-muted-foreground shadow-sm outline-none backdrop-blur-sm",
   "transition-[color,background-color,box-shadow] hover:bg-popover hover:text-foreground",
@@ -809,7 +842,33 @@ function consumeToastEscape(event: KeyboardEvent<HTMLElement>) {
   event.nativeEvent.stopPropagation();
 }
 
-function ToastProvider({ children, position = "top-right", limit }: ToastProviderProps) {
+let mountedToastProviders = 0;
+
+function ensureToastViewportPopoverReset(doc: Document) {
+  const styleId = "wrapper-toast-viewport-popover-reset";
+  if (doc.getElementById(styleId)) return;
+  const style = doc.createElement("style");
+  style.id = styleId;
+  style.textContent =
+    '@layer ui-sdk { :where([data-slot="toast-viewport"][popover]) { position: fixed; inset: 16px 16px auto auto; width: min(22.5rem, calc(100vw - 2rem)); height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: visible; color: inherit; background: none; } }';
+  doc.head.append(style);
+}
+
+function ToastProvider({ children, position = "top-right", timeout, limit }: ToastProviderProps) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs ToastProvider default timeout and cleans up global toast state when the last provider unmounts
+  useEffect(() => {
+    mountedToastProviders += 1;
+    ensureToastViewportPopoverReset(document);
+    toastManager.setDefaultTimeout(timeout);
+    return () => {
+      mountedToastProviders = Math.max(0, mountedToastProviders - 1);
+      if (mountedToastProviders === 0) {
+        toastManager.setDefaultTimeout(undefined);
+        toastManager.close();
+      }
+    };
+  }, [timeout]);
+
   return (
     <>
       {children}
@@ -855,7 +914,7 @@ function Toasts({ position, limit }: { position: ToastPosition; limit?: number |
         />
       )}
       className={cn(
-        "fixed z-100 mx-auto flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 [--toast-header-offset:var(--workspace-topbar-height)] [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)] [&>ol]:relative [&>ol]:m-0 [&>ol]:w-full [&>ol]:list-none [&>ol]:p-0",
+        "pointer-events-none fixed inset-auto z-100 m-0 flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 overflow-visible border-0 bg-transparent p-0 [--toast-header-offset:var(--workspace-topbar-height)] [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)] [&>ol]:relative [&>ol]:m-0 [&>ol]:w-full [&>ol]:list-none [&>ol]:p-0",
         "data-[position*=top]:top-[calc(var(--toast-inset)+var(--toast-header-offset))]",
         "data-[position*=bottom]:bottom-(--toast-inset)",
         "data-[position*=left]:left-(--toast-inset)",
@@ -880,7 +939,8 @@ function Toasts({ position, limit }: { position: ToastPosition; limit?: number |
         const layout = buildVisibleToastLayout(
           visibleToasts.map((entry) => ({
             id: entry.id,
-            transitionStatus: entry.id === toast.id && item.leaving ? ("ending" as const) : undefined,
+            transitionStatus:
+              entry.id === toast.id && item.leaving ? ("ending" as const) : undefined,
           })),
         );
         const visibleIndex =
@@ -900,7 +960,7 @@ function Toasts({ position, limit }: { position: ToastPosition; limit?: number |
         return (
           <ToastPrimitive
             className={cn(
-              "dropdown-glass absolute z-[calc(9999-var(--toast-index))] w-full overflow-visible select-none rounded-lg text-popover-foreground shadow-xl shadow-black/25 [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s]",
+              "dropdown-glass pointer-events-auto absolute z-[calc(9999-var(--toast-index))] w-full overflow-visible select-none rounded-lg text-popover-foreground shadow-xl shadow-black/25 [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s]",
               "data-[position*=right]:right-0 data-[position*=right]:left-auto",
               "data-[position*=left]:right-auto data-[position*=left]:left-0",
               "data-[position*=center]:right-0 data-[position*=center]:left-0",
@@ -916,11 +976,11 @@ function Toasts({ position, limit }: { position: ToastPosition; limit?: number |
               visibleIndex > 0
                 ? "not-data-expanded:h-(--toast-calc-height) data-expanded:h-auto"
                 : "h-auto",
-              "data-[position*=top]:[--toast-calc-offset-y:calc(var(--toast-offset,0px)+var(--toast-index)*var(--toast-gap)+var(--toast-swipe-y,0px))]",
-              "data-[position*=bottom]:[--toast-calc-offset-y:calc(var(--toast-offset,0px)*-1+var(--toast-index)*var(--toast-gap)*-1+var(--toast-swipe-y,0px))]",
-              "data-[position*=top]:transform-[translateX(var(--toast-swipe-x,0px))_translateY(calc(var(--toast-swipe-y,0px)+(var(--toast-index)*var(--toast-peek))+(var(--toast-shrink)*var(--toast-calc-height))))_scale(var(--toast-scale))]",
-              "data-[position*=bottom]:transform-[translateX(var(--toast-swipe-x,0px))_translateY(calc(var(--toast-swipe-y,0px)-(var(--toast-index)*var(--toast-peek))-(var(--toast-shrink)*var(--toast-calc-height))))_scale(var(--toast-scale))]",
-              "data-expanded:transform-[translateX(var(--toast-swipe-x,0px))_translateY(var(--toast-calc-offset-y))]",
+              "data-[position*=top]:[--toast-calc-offset-y:calc(var(--toast-offset,0px)_+_var(--toast-index,0)_*_var(--toast-gap)_+_var(--toast-swipe-y,0px))]",
+              "data-[position*=bottom]:[--toast-calc-offset-y:calc(var(--toast-offset,0px)_*_-1_+_var(--toast-index,0)_*_var(--toast-gap)_*_-1_+_var(--toast-swipe-y,0px))]",
+              "data-[position*=top]:transform-[translateX(var(--toast-swipe-x,0px))_translateY(calc(var(--toast-swipe-y,0px)_+_(var(--toast-index,0)_*_var(--toast-peek))_+_(var(--toast-shrink)_*_var(--toast-calc-height))))_scale(var(--toast-scale))]",
+              "data-[position*=bottom]:transform-[translateX(var(--toast-swipe-x,0px))_translateY(calc(var(--toast-swipe-y,0px)_-_(var(--toast-index,0)_*_var(--toast-peek))_-_(var(--toast-shrink)_*_var(--toast-calc-height))))_scale(var(--toast-scale))]",
+              "data-position:data-expanded:transform-[translateX(var(--toast-swipe-x,0px))_translateY(var(--toast-calc-offset-y))]",
               "data-[position*=top]:data-starting-style:transform-[translateY(calc(-100%-var(--toast-inset)))]",
               "data-[position*=bottom]:data-starting-style:transform-[translateY(calc(100%+var(--toast-inset)))]",
               "data-[position*=top]:data-[position*=right]:data-starting-style:transform-[translateX(calc(100%+var(--toast-inset)))_translateY(var(--toast-calc-offset-y))]",
@@ -951,12 +1011,12 @@ function Toasts({ position, limit }: { position: ToastPosition; limit?: number |
               className={cn(
                 // overflow-x:clip preserves visible vertical overflow; hidden would force overflow-y:auto
                 // and clip detail panels.
-                "pointer-events-auto min-h-0 overflow-y-visible pl-3.5 text-sm transition-opacity duration-250 [overflow-x:clip] data-expanded:opacity-100",
+                "pointer-events-auto min-h-0 overflow-y-visible pl-3.5 text-sm transition-opacity duration-250 [overflow-x:clip] [[data-slot=toast][data-expanded]_&]:opacity-100",
                 stackedActionLayout
                   ? "flex flex-col gap-2 py-2.5 pr-3.5"
                   : cn("py-3", "flex items-center justify-between gap-1.5", inlineContentEndPad),
                 hideCollapsedContent &&
-                  "not-data-expanded:pointer-events-none not-data-expanded:opacity-0",
+                  "[[data-slot=toast]:not([data-expanded])_&]:pointer-events-none [[data-slot=toast]:not([data-expanded])_&]:opacity-0",
               )}
               data-slot="toast-content"
             >
@@ -975,12 +1035,27 @@ function Toasts({ position, limit }: { position: ToastPosition; limit?: number |
   );
 }
 
+let mountedAnchoredToastProviders = 0;
+
 function AnchoredToastProvider({
   children,
+  timeout,
 }: {
   children?: ReactNode;
   timeout?: number | undefined;
 }) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks mounted anchored toast providers and clears lingering global anchored toasts on unmount
+  useEffect(() => {
+    mountedAnchoredToastProviders += 1;
+    anchoredToastManager.setDefaultTimeout(timeout);
+    return () => {
+      mountedAnchoredToastProviders = Math.max(0, mountedAnchoredToastProviders - 1);
+      if (mountedAnchoredToastProviders === 0) {
+        anchoredToastManager.setDefaultTimeout(undefined);
+        anchoredToastManager.close();
+      }
+    };
+  }, [timeout]);
   return (
     <>
       {children}
@@ -1009,6 +1084,10 @@ function AnchoredToasts() {
           if (!anchor) return null;
           const rect = anchor.getBoundingClientRect();
           const sideOffset = positionerProps.sideOffset ?? 4;
+          const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1024;
+          const placeBelow = rect.top < 80;
+          const left = Math.max(8, Math.min(rect.left, Math.max(8, viewportWidth - 264)));
+          const top = placeBelow ? rect.bottom + sideOffset : rect.top - sideOffset;
           const bodyDescriptor = deriveToastBodyDescriptor(toast);
           const { stackedActionLayout, inlineContentEndPad } = bodyDescriptor;
 
@@ -1018,9 +1097,11 @@ function AnchoredToasts() {
               data-slot="toast-positioner"
               key={toast.id}
               style={{
-                left: Math.max(8, rect.left + rect.width / 2),
-                top: Math.max(8, rect.top - sideOffset),
-                transform: "translate(-50%, -100%)",
+                position: "fixed",
+                left,
+                top,
+                maxWidth: "16rem",
+                transform: placeBelow ? undefined : "translateY(-100%)",
               }}
             >
               <div

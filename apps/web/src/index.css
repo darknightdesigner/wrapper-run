@@ -1,10 +1,13 @@
+/* Clerk injects its component styles into the clerk layer (clerkAppearance.cssLayerName). */
+@layer ui-sdk, theme, base, clerk, components, utilities;
 @layer ui-sdk {
   :where(
-      [data-slot$="-popup"][popover],
-      [data-slot$="-content"][popover],
-      [data-slot="command-dialog-popup"][popover],
-      [data-slot$="-backdrop"][popover]
-    ) {
+    [data-slot$="-popup"][popover],
+    [data-slot$="-content"][popover],
+    [data-slot="command-dialog-popup"][popover],
+    [data-slot$="-backdrop"][popover],
+    [data-slot="toast-viewport"][popover]
+  ) {
     inset: auto;
     width: auto;
     height: auto;
@@ -18,7 +21,6 @@
     background: none;
   }
 }
-@layer theme, base, components, utilities;
 @import "tailwindcss";
 
 /* Resizing changes this value every frame. Only width consumers opt into inheriting it. */

@@ -6,7 +6,13 @@ import {
 } from "@ui-sdk/react/hover-card";
 import { useImperativeHandle, useState, type RefObject } from "react";
 
-import { definedProps, withDataSlot, type UiSdkProps } from "~/components/ui/primitive";
+import {
+  defaultPortalContainer,
+  definedProps,
+  withDataSlot,
+  withPopupTriggerAttrs,
+  type UiSdkProps,
+} from "~/components/ui/primitive";
 import { cn } from "~/lib/utils";
 
 interface PreviewCardActions {
@@ -41,12 +47,18 @@ function PreviewCard({ actionsRef, controller: controllerProp, ...props }: Previ
 function PreviewCardTrigger({
   delay: _delay,
   closeDelay: _closeDelay,
+  render,
   ...props
 }: UiSdkProps<typeof HoverCardTriggerPrimitive> & {
   delay?: number | undefined;
   closeDelay?: number | undefined;
 }) {
-  return <HoverCardTriggerPrimitive data-slot="preview-card-trigger" {...definedProps(props)} />;
+  return (
+    <HoverCardTriggerPrimitive
+      render={withPopupTriggerAttrs("preview-card-trigger", render)}
+      {...definedProps(props)}
+    />
+  );
 }
 
 function PreviewCardPopup({
@@ -54,6 +66,7 @@ function PreviewCardPopup({
   align = "start",
   side = "top",
   sideOffset = 6,
+  container,
   render,
   ...props
 }: UiSdkProps<typeof HoverCardContentPrimitive>) {
@@ -67,7 +80,7 @@ function PreviewCardPopup({
       render={withDataSlot("preview-card-popup", render)}
       side={side}
       sideOffset={sideOffset}
-      {...definedProps(props)}
+      {...definedProps({ ...props, container: container ?? defaultPortalContainer() })}
     />
   );
 }

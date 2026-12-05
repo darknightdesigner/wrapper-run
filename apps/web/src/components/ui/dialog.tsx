@@ -35,10 +35,13 @@ import {
   DIALOG_POPUP_CLASS,
 } from "~/components/ui/dialog-styles";
 import {
+  CaptureActiveBeforeOpen,
+  createFinalFocusTracker,
   definedProps,
+  FinalFocusTrackerContext,
   renderElement,
-  toUiSdkFinalFocus,
   toUiSdkInitialFocus,
+  useCompatFinalFocus,
   withCompatChangeDetails,
   withDataSlot,
   type CompatChangeDetails,
@@ -52,6 +55,7 @@ import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 
 const ControlledOpenContext = createContext<boolean | undefined>(undefined);
+const DialogMountedOpenContext = createContext<boolean>(false);
 const DialogOpenSourceContext = createContext<() => string>(() => "keyboard");
 
 interface DialogActions {
@@ -113,6 +117,10 @@ function Dialog({
   ...props
 }: DialogProps) {
   const [localController] = useState(() => createDialogController());
+  const [finalFocusTracker] = useState(createFinalFocusTracker);
+  const [mountedOpen, setMountedOpen] = useState(
+    () => props.open === true || props.defaultOpen === true,
+  );
   const controller: DialogController = controllerProp ?? localController;
   const openSourceRef = useRef<string>("keyboard");
 
@@ -137,21 +145,32 @@ function Dialog({
 
   return (
     <ControlledOpenContext value={props.open}>
-      <DialogOpenSourceContext value={() => openSourceRef.current}>
-        <DialogPrimitive
-          {...primitiveProps}
-          onOpenChange={(open: boolean, details: DialogOpenChangeDetails) => {
-            if (open) {
-              const isTouchEvent =
-                details.event !== undefined &&
-                "pointerType" in details.event &&
-                details.event.pointerType === "touch";
-              openSourceRef.current = isTouchEvent ? "touch" : details.source;
-            }
-            onOpenChange?.(open, withCompatChangeDetails(details));
-          }}
-        />
-      </DialogOpenSourceContext>
+      <DialogMountedOpenContext value={mountedOpen}>
+        <DialogOpenSourceContext value={() => openSourceRef.current}>
+          <FinalFocusTrackerContext value={finalFocusTracker}>
+            <CaptureActiveBeforeOpen open={props.open} tracker={finalFocusTracker} />
+            <DialogPrimitive
+              {...primitiveProps}
+              onOpenChange={(open: boolean, details: DialogOpenChangeDetails) => {
+                if (!open && mountedOpen) setMountedOpen(false);
+                if (open) {
+                  finalFocusTracker.capture(
+                    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+                  );
+                  const isTouchEvent =
+                    details.event !== undefined &&
+                    "pointerType" in details.event &&
+                    details.event.pointerType === "touch";
+                  openSourceRef.current = isTouchEvent ? "touch" : details.source;
+                } else {
+                  finalFocusTracker.runOnClose(details);
+                }
+                onOpenChange?.(open, withCompatChangeDetails(details));
+              }}
+            />
+          </FinalFocusTrackerContext>
+        </DialogOpenSourceContext>
+      </DialogMountedOpenContext>
     </ControlledOpenContext>
   );
 }
@@ -160,13 +179,18 @@ function useDialogActionInitialFocus() {
   const popupRef = useRef<HTMLDivElement>(null);
   const getOpenSource = use(DialogOpenSourceContext);
   const initialFocus = () => {
-    if (getOpenSource() === "touch") return popupRef.current;
-    const action = popupRef.current?.querySelector<HTMLElement>(
+    const popup = popupRef.current;
+    if (getOpenSource() === "touch") return popup;
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    if (popup && active instanceof HTMLElement && active !== popup && popup.contains(active)) {
+      return active;
+    }
+    const action = popup?.querySelector<HTMLElement>(
       '[data-slot="dialog-action"]:not(:disabled):not([aria-disabled="true"])',
     );
     if (action) return action;
     return (
-      popupRef.current?.querySelector<HTMLElement>(
+      popup?.querySelector<HTMLElement>(
         'button:not(:disabled):not([aria-disabled="true"]), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
       ) ?? undefined
     );
@@ -174,7 +198,13 @@ function useDialogActionInitialFocus() {
   return { popupRef, initialFocus };
 }
 
-function DialogPortal({ children }: { children?: ReactNode; container?: unknown; keepMounted?: boolean }) {
+function DialogPortal({
+  children,
+}: {
+  children?: ReactNode;
+  container?: unknown;
+  keepMounted?: boolean;
+}) {
   return <>{children}</>;
 }
 
@@ -250,14 +280,17 @@ function DialogPopup({
   ...props
 }: DialogPopupProps) {
   const gt = useGT();
+  const mountedOpen = use(DialogMountedOpenContext);
+  const finalFocusTracker = use(FinalFocusTrackerContext);
   const { popupRef, initialFocus: defaultInitialFocus } = useDialogActionInitialFocus();
   const nativeTitlebarHeight = useNativeTitlebarHeight();
   const resolvedInitialFocus =
     initialFocusProp !== undefined ? toUiSdkInitialFocus(initialFocusProp) : defaultInitialFocus;
+  const resolvedFinalFocus = useCompatFinalFocus(finalFocusProp, finalFocusTracker);
 
   const primitiveProps = definedProps({
     ...props,
-    finalFocus: toUiSdkFinalFocus(finalFocusProp),
+    finalFocus: resolvedFinalFocus,
     initialFocus: resolvedInitialFocus,
     style:
       variant === "media"
@@ -265,7 +298,12 @@ function DialogPopup({
             "--media-dialog-titlebar-height": `${nativeTitlebarHeight}px`,
             ...style,
           } as CSSProperties)
-        : style,
+        : ({
+            maxHeight: "calc(100dvh - 2rem)",
+            maxWidth: "calc(100vw - 2rem)",
+            overflowY: "auto",
+            ...style,
+          } as CSSProperties),
   });
 
   return (
@@ -278,6 +316,7 @@ function DialogPopup({
         }}
         className={cn(
           variant === "media" ? DIALOG_MEDIA_POPUP_CLASS : DIALOG_POPUP_CLASS,
+          mountedOpen && "data-starting-style:scale-100 data-starting-style:opacity-100",
           "text-popover-foreground",
           variant === "default" && "max-h-[calc(100dvh-2rem)] max-w-lg",
           bottomStickOnMobile && variant === "default" && DIALOG_MOBILE_SHEET_CLASS,
@@ -358,10 +397,7 @@ function DialogTitle({ className, ...props }: UiSdkProps<typeof DialogTitlePrimi
   );
 }
 
-function DialogDescription({
-  className,
-  ...props
-}: UiSdkProps<typeof DialogDescriptionPrimitive>) {
+function DialogDescription({ className, ...props }: UiSdkProps<typeof DialogDescriptionPrimitive>) {
   return (
     <DialogDescriptionPrimitive
       className={cn("text-muted-foreground text-sm", className)}

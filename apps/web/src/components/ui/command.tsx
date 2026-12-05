@@ -5,16 +5,19 @@ import {
   CommandInput as CommandInputPrimitive,
   CommandItem as CommandItemPrimitive,
   CommandList as CommandListPrimitive,
+  createCommandController,
   type CommandQueryChangeReason,
 } from "@ui-sdk/react/command";
 import {
+  createDialogController,
   Dialog as CommandDialogPrimitive,
   DialogBackdrop as CommandDialogBackdropPrimitive,
   DialogContent as CommandDialogContentPrimitive,
   DialogTrigger as CommandDialogTriggerPrimitive,
+  type DialogController,
 } from "@ui-sdk/react/dialog";
 import { SearchIcon } from "lucide-react";
-import { createContext, use, useEffect, useLayoutEffect, useRef } from "react";
+import { createContext, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type * as React from "react";
 
 import { Button } from "~/components/ui/button";
@@ -24,6 +27,7 @@ import { Input } from "~/components/ui/input";
 import { closeOpenPopups } from "~/components/ui/open-popups";
 import {
   definedProps,
+  renderElement,
   toUiSdkFinalFocus,
   withCompatChangeDetails,
   withDataSlot,
@@ -36,6 +40,7 @@ import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 
 const CommandCollectionItemsContext = createContext<ReadonlyArray<unknown>>([]);
+const CommandDialogControllerContext = createContext<DialogController | null>(null);
 
 interface CommandHighlightDetails {
   index: number;
@@ -61,17 +66,25 @@ function unwrapCommandItem(entry: unknown): string {
 }
 
 function CommandDialog({
+  controller: controllerProp,
   disablePointerDismissal,
   closeOnOutsidePress,
   ...props
 }: UiSdkProps<typeof CommandDialogPrimitive> & {
   disablePointerDismissal?: boolean | undefined;
 }) {
+  const [localController] = useState(() => createDialogController());
+  const controller = controllerProp ?? localController;
   const primitiveProps = definedProps({
     ...props,
     closeOnOutsidePress: disablePointerDismissal ? false : closeOnOutsidePress,
+    controller,
   });
-  return <CommandDialogPrimitive {...primitiveProps} />;
+  return (
+    <CommandDialogControllerContext value={controller}>
+      <CommandDialogPrimitive {...primitiveProps} />
+    </CommandDialogControllerContext>
+  );
 }
 
 function CommandDialogTrigger(props: UiSdkProps<typeof CommandDialogTriggerPrimitive>) {
@@ -222,31 +235,65 @@ function Command({
   onValueChange,
   onQueryChange,
   autoHighlight = "always",
-  keepHighlight: _keepHighlight = true,
+  keepHighlight = true,
   mode,
   filter,
   items,
   virtualized: _virtualized,
   onItemHighlighted,
+  controller: controllerProp,
   ...props
 }: CommandProps) {
+  const dialogController = use(CommandDialogControllerContext);
+  const [ownController] = useState(() => createCommandController());
+  const controller = controllerProp ?? ownController;
+  const lastNavIndexRef = useRef<number | null>(null);
   const resolvedFilter = mode === "none" ? false : filter;
   const primitiveProps = definedProps({
     ...props,
     autoHighlight: Boolean(autoHighlight),
+    controller,
     defaultQuery: defaultQuery ?? defaultValue,
     filter: resolvedFilter,
     items: items ? [...items] : undefined,
     query: query ?? value,
   });
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserves highlighted row index when async search results replace the highlighted item under keepHighlight
+  useEffect(() => {
+    if (!keepHighlight || !items || items.length === 0) return;
+    const savedIndex = lastNavIndexRef.current;
+    if (savedIndex === null) return;
+    const current = controller.getValue();
+    if (current !== null && items.includes(current)) {
+      const currentIdx = items.indexOf(current);
+      if (currentIdx !== savedIndex && savedIndex > 0) {
+        const clamped = items[Math.min(savedIndex, items.length - 1)];
+        if (clamped !== undefined) {
+          controller.setValue(clamped, { reason: "list-navigation" });
+        }
+      }
+    }
+  }, [controller, items, keepHighlight]);
+
   return (
     <CommandPrimitive
       className={cn("contents", className)}
       {...primitiveProps}
-      {...(onValueChange || onQueryChange
+      {...(onValueChange || onQueryChange || dialogController
         ? {
             onQueryChange: (nextQuery, details) => {
+              if (details.reason === "escape-key" && dialogController) {
+                details.cancel();
+                dialogController.close({
+                  reason: "escape-key",
+                  ...(details.event ? { event: details.event } : {}),
+                });
+                return;
+              }
+              if (details.reason === "input-change") {
+                lastNavIndexRef.current = null;
+              }
               onQueryChange?.(nextQuery, details);
               if (onValueChange) {
                 const compat = withCompatChangeDetails(details);
@@ -258,10 +305,26 @@ function Command({
             },
           }
         : {})}
-      {...(onItemHighlighted
+      {...(onItemHighlighted || keepHighlight
         ? {
             onValueChange: (highlighted, details) => {
-              onItemHighlighted(highlighted === null ? undefined : highlighted, {
+              if (details.reason === "list-navigation" && details.index >= 0) {
+                lastNavIndexRef.current = details.index;
+              } else if (
+                details.reason === "item-removed" &&
+                keepHighlight &&
+                items &&
+                items.length > 0 &&
+                lastNavIndexRef.current !== null
+              ) {
+                const clampedIndex = Math.min(lastNavIndexRef.current, items.length - 1);
+                const clamped = items[clampedIndex];
+                if (clamped !== undefined && clamped !== highlighted) {
+                  controller.setValue(clamped, { reason: "list-navigation" });
+                  return;
+                }
+              }
+              onItemHighlighted?.(highlighted === null ? undefined : highlighted, {
                 index: details.index,
                 reason: commandHighlightReason(details.reason),
                 event: details.event,
@@ -441,16 +504,40 @@ function CommandItem({
   disabled,
   onClick,
   onSelect,
+  ref,
   render,
+  "aria-selected": ariaSelected,
   ...props
 }: UiSdkProps<typeof CommandItemPrimitive> & { active?: boolean | undefined }) {
+  const itemRef = useRef<HTMLDivElement | null>(null);
   const primitiveProps = definedProps({
     ...props,
     disabled,
   });
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserves caller-controlled aria-selected when @ui-sdk/core's live listbox attrs overwrite it on store updates
+  useLayoutEffect(() => {
+    const el = itemRef.current;
+    if (!el || ariaSelected === undefined) return;
+    const expected = String(ariaSelected);
+    if (el.getAttribute("aria-selected") !== expected) {
+      el.setAttribute("aria-selected", expected);
+    }
+    const observer = new MutationObserver(() => {
+      if (el.getAttribute("aria-selected") !== expected) {
+        el.setAttribute("aria-selected", expected);
+      }
+    });
+    observer.observe(el, { attributes: true, attributeFilter: ["aria-selected"] });
+    return () => observer.disconnect();
+  }, [ariaSelected]);
+
   return (
     <CommandItemPrimitive
+      ref={(node) => {
+        itemRef.current = node;
+        assignRef(ref, node);
+      }}
       className={cn(
         "flex min-h-8 cursor-default select-none items-center gap-2 rounded-lg px-2 py-1.5 text-base outline-none hover:bg-accent data-disabled:pointer-events-none data-selected:bg-foreground/[0.06] data-selected:text-foreground data-highlighted:bg-foreground/[0.09] data-highlighted:text-foreground [&[data-highlighted][data-selected]]:bg-foreground/[0.09] [&[data-highlighted][data-selected]]:text-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='text-'])]:text-muted-foreground",
         active !== undefined &&
@@ -466,7 +553,18 @@ function CommandItem({
           onClick(event as unknown as React.MouseEvent<HTMLDivElement>);
         }
       }}
-      render={withDataSlot("command-item", render)}
+      render={(itemProps, state) =>
+        renderElement(
+          "div",
+          {
+            ...itemProps,
+            "data-slot": "command-item",
+            ...(ariaSelected !== undefined ? { "aria-selected": ariaSelected } : {}),
+          },
+          render,
+          state,
+        )
+      }
       {...primitiveProps}
     />
   );

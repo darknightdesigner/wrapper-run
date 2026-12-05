@@ -68,7 +68,7 @@ function ScrollArea({
       <ScrollAreaViewportPrimitive
         {...(viewportTabIndex === undefined
           ? focusRing
-            ? {}
+            ? { tabIndex: 0 }
             : { tabIndex: -1 }
           : { tabIndex: viewportTabIndex })}
         className={cn(
@@ -87,7 +87,7 @@ function ScrollArea({
         data-slot="scroll-area-viewport"
       >
         {observeContent ? (
-          <ScrollAreaContentPrimitive style={{ minWidth: 0 }}>
+          <ScrollAreaContentPrimitive className="min-w-0!" style={{ minWidth: 0 }}>
             {children}
           </ScrollAreaContentPrimitive>
         ) : (

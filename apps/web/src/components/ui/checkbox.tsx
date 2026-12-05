@@ -50,7 +50,10 @@ function Checkbox({
     defaultChecked,
     onCheckedChange: onCheckedChange
       ? (next: boolean | "indeterminate", details: ChangeDetails<CheckboxCheckedChangeReason>) =>
-          onCheckedChange(next === true, details)
+          onCheckedChange(
+            indeterminate && checked !== undefined ? !checked : next === true,
+            details,
+          )
       : undefined,
   });
 

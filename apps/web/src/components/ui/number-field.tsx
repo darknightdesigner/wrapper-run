@@ -6,10 +6,10 @@ import {
   NumberInputIncrement as NumberInputIncrementPrimitive,
   type NumberInputValueChangeReason,
 } from "@ui-sdk/react/number-input";
-import type { CommitDetails } from "@ui-sdk/core";
 import { MinusIcon, PlusIcon } from "lucide-react";
 import * as React from "react";
 
+import { assignRef } from "~/components/ui/dialog";
 import { definedProps, type UiSdkProps } from "~/components/ui/primitive";
 import { cn } from "~/lib/utils";
 
@@ -21,8 +21,12 @@ type NumberFieldCommitDetails = {
 type NumberFieldProps = Omit<UiSdkProps<typeof NumberInputPrimitive>, "step"> & {
   size?: "sm" | "default" | "lg" | undefined;
   step?: number | "any" | undefined;
-  onValueCommitted?: ((value: number | null, details: NumberFieldCommitDetails) => void) | undefined;
+  onValueCommitted?:
+    | ((value: number | null, details: NumberFieldCommitDetails) => void)
+    | undefined;
 };
+
+const NumberFieldIdContext = React.createContext<string | undefined>(undefined);
 
 export function NumberField({
   id,
@@ -31,39 +35,62 @@ export function NumberField({
   step,
   onValueCommit,
   onValueCommitted,
+  ref,
   ...props
 }: NumberFieldProps): React.ReactElement {
   const generatedId = React.useId();
   const fieldId = id ?? generatedId;
   const resolvedStep = step === "any" ? undefined : step;
-  const handleCommit =
-    onValueCommit || onValueCommitted
-      ? (value: number | null, details: CommitDetails<NumberInputValueChangeReason>) => {
-          onValueCommit?.(value, details);
-          if (onValueCommitted) {
-            const reason =
-              details.reason === "input-commit" && details.event instanceof FocusEvent
-                ? "input-blur"
-                : details.reason;
-            onValueCommitted(value, { reason, event: details.event });
-          }
-        }
-      : undefined;
-
+  const rootRef = React.useRef<HTMLDivElement | null>(null);
+  const pendingBlurEventRef = React.useRef<FocusEvent | undefined>(undefined);
   const primitiveProps = definedProps({
     ...props,
     step: resolvedStep,
-    onValueCommit: handleCommit,
   });
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- captures focusout before @ui-sdk/core commits on blur so onValueCommitted receives the FocusEvent with relatedTarget
+  React.useEffect(() => {
+    const node = rootRef.current;
+    if (!node) return;
+    const handleFocusOut = (event: FocusEvent) => {
+      pendingBlurEventRef.current = event;
+      setTimeout(() => {
+        if (pendingBlurEventRef.current === event) {
+          pendingBlurEventRef.current = undefined;
+        }
+      }, 0);
+    };
+    node.addEventListener("focusout", handleFocusOut, { capture: true });
+    return () => {
+      node.removeEventListener("focusout", handleFocusOut, { capture: true });
+    };
+  }, []);
+
   return (
-    <NumberInputPrimitive
-      className={cn("flex w-full flex-col items-start gap-2", className)}
-      data-size={size}
-      data-slot="number-field"
-      id={fieldId}
-      {...primitiveProps}
-    />
+    <NumberFieldIdContext value={id}>
+      <NumberInputPrimitive
+        ref={(node) => {
+          rootRef.current = node;
+          assignRef(ref, node);
+        }}
+        className={cn("flex w-full flex-col items-start gap-2", className)}
+        data-size={size}
+        data-slot="number-field"
+        id={fieldId}
+        onValueCommit={(value, details) => {
+          onValueCommit?.(value, details);
+          if (onValueCommitted) {
+            const blurEvent = pendingBlurEventRef.current;
+            const isInputCommit =
+              details.reason === "input-commit" || details.reason === "input-change";
+            const reason = isInputCommit ? "input-blur" : details.reason;
+            const event = isInputCommit ? (blurEvent ?? details.event) : details.event;
+            onValueCommitted(value, { reason, event });
+          }
+        }}
+        {...primitiveProps}
+      />
+    </NumberFieldIdContext>
   );
 }
 
@@ -121,8 +148,10 @@ export function NumberFieldIncrement({
 
 export function NumberFieldInput({
   className,
+  id,
   ...props
 }: UiSdkProps<typeof NumberInputControlPrimitive>): React.ReactElement {
+  const fieldInputId = React.use(NumberFieldIdContext);
   return (
     <NumberInputControlPrimitive
       className={cn(
@@ -130,7 +159,7 @@ export function NumberFieldInput({
         className,
       )}
       data-slot="number-field-input"
-      {...definedProps(props)}
+      {...definedProps({ ...props, id: id ?? fieldInputId })}
     />
   );
 }

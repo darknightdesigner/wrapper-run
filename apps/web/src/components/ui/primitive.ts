@@ -1,6 +1,7 @@
 import type { Anchor, ChangeDetails } from "@ui-sdk/core";
 import type { DialogFinalFocus, DialogInitialFocus } from "@ui-sdk/react/dialog";
 import { mergeProps, renderElement, type RenderProp } from "@ui-sdk/react/primitive";
+import { createContext, isValidElement, useLayoutEffect, useRef } from "react";
 import type * as React from "react";
 
 // Inherit --available-width / --available-height so popup descendants (lists, panels, cards) can
@@ -58,8 +59,11 @@ function withDataSlot<State = unknown>(
   render?: RenderProp<State>,
   tag: keyof React.JSX.IntrinsicElements = "div",
 ): RenderProp<State> {
-  return (props, state) =>
-    renderElement(tag, { ...props, "data-slot": slot }, render, state);
+  return (props, state) => renderElement(tag, { ...props, "data-slot": slot }, render, state);
+}
+
+function defaultPortalContainer(): HTMLElement | undefined {
+  return typeof document !== "undefined" ? document.body : undefined;
 }
 
 function withPopupTriggerAttrs<State extends { open: boolean }>(
@@ -67,13 +71,23 @@ function withPopupTriggerAttrs<State extends { open: boolean }>(
   render?: RenderProp<State>,
   tag: keyof React.JSX.IntrinsicElements = "button",
 ): RenderProp<State> {
-  return (props, state) =>
-    renderElement(
+  return (props, state) => {
+    const stripDefaultButtonType =
+      render !== undefined &&
+      props.type === "button" &&
+      !(isValidElement(render) && render.type === "button");
+    return renderElement(
       tag,
-      { ...props, "data-slot": slot, "data-popup-open": state.open ? "" : undefined },
+      {
+        ...props,
+        ...(stripDefaultButtonType ? { type: undefined } : {}),
+        "data-slot": slot,
+        "data-popup-open": state.open ? "" : undefined,
+      },
       render,
       state,
     );
+  };
 }
 
 type CompatAnchor =
@@ -133,8 +147,15 @@ function toUiSdkInitialFocus(
     return () => focus.current;
   }
   return () => {
+    const prevActive = typeof document !== "undefined" ? document.activeElement : null;
     const result = focus(getInteractionType?.() ?? "keyboard");
-    if (result === false) return null;
+    if (result === false) {
+      const nextActive = typeof document !== "undefined" ? document.activeElement : null;
+      if (nextActive instanceof HTMLElement && nextActive !== prevActive) {
+        return nextActive;
+      }
+      return null;
+    }
     if (result === true || result === undefined) return undefined;
     return result;
   };
@@ -159,8 +180,15 @@ function toUiSdkFinalFocus(
     return () => focus.current;
   }
   return () => {
+    const prevActive = typeof document !== "undefined" ? document.activeElement : null;
     const result = focus(getInteractionType?.() ?? "keyboard");
-    if (result === false) return null;
+    if (result === false) {
+      const nextActive = typeof document !== "undefined" ? document.activeElement : null;
+      if (nextActive instanceof HTMLElement && nextActive !== prevActive) {
+        return nextActive;
+      }
+      return null;
+    }
     if (result === true || result === undefined) return undefined;
     return result;
   };
@@ -187,13 +215,115 @@ function withCompatChangeDetails<Reason extends string>(
   ) as unknown as CompatChangeDetails<Reason>;
 }
 
+interface FinalFocusTracker {
+  capture: (el: HTMLElement | null) => void;
+  setCallback: (
+    fn: ((closeType: string) => HTMLElement | boolean | null | undefined) | null,
+  ) => void;
+  runOnClose: (details: {
+    readonly reason: string;
+    readonly source: string;
+    readonly event?: Event | undefined;
+  }) => void;
+}
+
+function createFinalFocusTracker(): FinalFocusTracker {
+  let previousActive: HTMLElement | null = null;
+  let callback: ((closeType: string) => HTMLElement | boolean | null | undefined) | null = null;
+  return {
+    capture(el) {
+      previousActive = el;
+    },
+    setCallback(fn) {
+      callback = fn;
+    },
+    runOnClose(details) {
+      if (!callback) return;
+      const isTouch =
+        details.event !== undefined &&
+        "pointerType" in details.event &&
+        details.event.pointerType === "touch";
+      const closeType =
+        details.reason === "escape-key" ? "keyboard" : isTouch ? "touch" : details.source;
+      const result = callback(closeType);
+      if (result === false) return;
+      const target =
+        result instanceof HTMLElement
+          ? result
+          : result === true || result === undefined
+            ? previousActive
+            : null;
+      if (target) {
+        const focusTarget = () => {
+          if (!target.isConnected) return;
+          if (target.closest("[inert]")) {
+            requestAnimationFrame(() => {
+              if (target.isConnected && !target.closest("[inert]")) {
+                target.focus({ preventScroll: true });
+              }
+            });
+            return;
+          }
+          target.focus({ preventScroll: true });
+        };
+        queueMicrotask(focusTarget);
+      }
+    },
+  };
+}
+
+const FinalFocusTrackerContext = createContext<FinalFocusTracker | null>(null);
+
+function CaptureActiveBeforeOpen({
+  open,
+  tracker,
+}: {
+  open: boolean | undefined;
+  tracker: FinalFocusTracker;
+}) {
+  const wasOpenRef = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- captures activeElement before a controlled popup opens so finalFocus callbacks can restore it
+  useLayoutEffect(() => {
+    const isOpen = open === true;
+    if (isOpen && !wasOpenRef.current) {
+      tracker.capture(
+        document.activeElement instanceof HTMLElement ? document.activeElement : null,
+      );
+    }
+    wasOpenRef.current = isOpen;
+  }, [open, tracker]);
+  return null;
+}
+
+function useCompatFinalFocus(
+  focus: CompatFinalFocus,
+  tracker: FinalFocusTracker | null,
+): DialogFinalFocus | undefined {
+  const isCallback = typeof focus === "function";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers callback finalFocus with the popup root so returning false suppresses @ui-sdk/core fallback focus
+  useLayoutEffect(() => {
+    if (!tracker) return;
+    tracker.setCallback(isCallback ? focus : null);
+    return () => {
+      tracker.setCallback(null);
+    };
+  }, [focus, isCallback, tracker]);
+  if (isCallback && tracker) return "none";
+  return toUiSdkFinalFocus(focus);
+}
+
 export {
+  CaptureActiveBeforeOpen,
+  createFinalFocusTracker,
+  defaultPortalContainer,
   definedProps,
+  FinalFocusTrackerContext,
   mergeProps,
   renderElement,
   toUiSdkAnchor,
   toUiSdkFinalFocus,
   toUiSdkInitialFocus,
+  useCompatFinalFocus,
   withCompatChangeDetails,
   withDataSlot,
   withPopupTriggerAttrs,
@@ -203,6 +333,7 @@ export {
   type CompatFinalFocus,
   type CompatInitialFocus,
   type DefinedOptionalProps,
+  type FinalFocusTracker,
   type PartProps,
   type RenderProp,
   type UiSdkProps,

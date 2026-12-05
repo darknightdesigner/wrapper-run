@@ -12,6 +12,7 @@ import {
   createContext,
   use,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useRef,
   useState,
@@ -21,12 +22,13 @@ import {
 
 import { assignRef } from "~/components/ui/dialog";
 import {
+  defaultPortalContainer,
   definedProps,
+  renderElement,
   toUiSdkAnchor,
   toUiSdkFinalFocus,
   toUiSdkInitialFocus,
   withCompatChangeDetails,
-  withDataSlot,
   withPopupTriggerAttrs,
   type CompatAnchor,
   type CompatChangeDetails,
@@ -41,9 +43,7 @@ import { OpenPopupRegistration, PopupActionsProvider } from "./open-popups";
 interface PopoverHandle<Payload = unknown> {
   readonly controller: PopoverController<Payload>;
   open: (
-    optionsOrTriggerId?:
-      | Parameters<PopoverController<Payload>["open"]>[0]
-      | string,
+    optionsOrTriggerId?: Parameters<PopoverController<Payload>["open"]>[0] | string,
   ) => ReturnType<PopoverController<Payload>["open"]>;
   close: PopoverController<Payload>["close"];
   toggle: PopoverController<Payload>["toggle"];
@@ -78,23 +78,74 @@ interface PopoverActions {
 
 function isElementClippedByScrollAncestor(el: Element): boolean {
   const rect = el.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return false;
   let ancestor = el.parentElement;
-  while (ancestor && ancestor !== document.documentElement) {
+  while (ancestor && ancestor !== document.body && ancestor !== document.documentElement) {
     const style = getComputedStyle(ancestor);
-    if (/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) {
+    const clipsX =
+      /(auto|scroll)/.test(style.overflowX) && ancestor.scrollWidth > ancestor.clientWidth;
+    const clipsY =
+      /(auto|scroll)/.test(style.overflowY) && ancestor.scrollHeight > ancestor.clientHeight;
+    if (clipsX || clipsY) {
       const clip = ancestor.getBoundingClientRect();
-      if (
-        rect.bottom <= clip.top ||
-        rect.top >= clip.bottom ||
-        rect.right <= clip.left ||
-        rect.left >= clip.right
-      ) {
-        return true;
+      if (clip.width > 0 && clip.height > 0) {
+        if (clipsY && (rect.bottom <= clip.top || rect.top >= clip.bottom)) {
+          return true;
+        }
+        if (clipsX && (rect.right <= clip.left || rect.left >= clip.right)) {
+          return true;
+        }
       }
     }
     ancestor = ancestor.parentElement;
   }
   return false;
+}
+
+function PopoverControlledInitialFocus({
+  open,
+  initialFocus,
+  popupRef,
+}: {
+  open: boolean;
+  initialFocus: CompatInitialFocus;
+  popupRef: RefObject<HTMLDivElement | null>;
+}) {
+  const wasOpenRef = useRef(false);
+  const runInitialFocus = useEffectEvent(() => {
+    const focusTarget = initialFocus;
+    if (focusTarget === undefined || focusTarget === false || focusTarget === "none") return;
+    const popup = popupRef.current;
+    if (!popup || !popup.isConnected) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== popup && popup.contains(active)) return;
+    if (typeof focusTarget === "function") {
+      const result = focusTarget("keyboard");
+      if (result instanceof HTMLElement && result.isConnected) {
+        result.focus({ preventScroll: true });
+      }
+    } else if (typeof focusTarget === "object" && "current" in focusTarget) {
+      focusTarget.current?.focus({ preventScroll: true });
+    } else if (focusTarget instanceof HTMLElement) {
+      focusTarget.focus({ preventScroll: true });
+    }
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- runs explicit initialFocus when a controlled Popover opens programmatically (where @ui-sdk/core skips focusOnMount)
+  useEffect(() => {
+    const prevOpen = wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!open || prevOpen) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) runInitialFocus();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  return null;
 }
 
 function PopoverAnchorVisibilitySync({
@@ -332,10 +383,10 @@ function PopoverPopup({
     alignOffset,
     anchor: toUiSdkAnchor(anchor),
     collisionPadding: variant === "panel" ? 0 : undefined,
+    container: props.container ?? defaultPortalContainer(),
     finalFocus: toUiSdkFinalFocus(finalFocus),
     initialFocus: toUiSdkInitialFocus(initialFocus),
     keepMounted,
-    render: withDataSlot("popover-popup", render),
     side,
     sideOffset,
   });
@@ -363,22 +414,47 @@ function PopoverPopup({
           "w-[min(calc(var(--thread-details-panel-width)+--spacing(4)),calc(var(--anchor-width)---spacing(2)))] overflow-visible rounded-none border-0 bg-transparent shadow-none before:hidden [backdrop-filter:none] [-webkit-backdrop-filter:none]",
         className,
       )}
+      render={(contentProps, state) =>
+        renderElement(
+          "div",
+          {
+            ...contentProps,
+            "data-slot": "popover-popup",
+            children: (
+              <>
+                {initialFocus !== undefined ? (
+                  <PopoverControlledInitialFocus
+                    open={state.open}
+                    initialFocus={initialFocus}
+                    popupRef={popupRef}
+                  />
+                ) : null}
+                {contentProps.children as ReactNode}
+              </>
+            ),
+          },
+          render,
+          state,
+        )
+      }
       {...primitiveProps}
     >
       {keepMounted ? null : <OpenPopupRegistration />}
       <PopoverAnchorVisibilitySync popupRef={popupRef} anchor={anchor} />
-      <div
-        className={cn(
-          "relative size-full max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) has-data-[slot=calendar]:p-2",
-          tooltipStyle && padding === "default"
-            ? "py-1 [--viewport-inline-padding:--spacing(2)]"
-            : popoverViewportPaddingClassName[padding],
-          !tooltipStyle && "overflow-y-auto",
-          variant === "panel" && "overflow-visible py-2 [--viewport-inline-padding:--spacing(2)]",
-        )}
-        data-slot="popover-viewport"
-      >
-        {children}
+      <div className="contents" data-slot="popover-positioner">
+        <div
+          className={cn(
+            "relative size-full max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) has-data-[slot=calendar]:p-2",
+            tooltipStyle && padding === "default"
+              ? "py-1 [--viewport-inline-padding:--spacing(2)]"
+              : popoverViewportPaddingClassName[padding],
+            !tooltipStyle && "overflow-y-auto",
+            variant === "panel" && "overflow-visible py-2 [--viewport-inline-padding:--spacing(2)]",
+          )}
+          data-slot="popover-viewport"
+        >
+          {children}
+        </div>
       </div>
     </PopoverContentPrimitive>
   );
