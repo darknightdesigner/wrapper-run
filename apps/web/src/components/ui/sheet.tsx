@@ -5,51 +5,78 @@ import {
   DialogContent as SheetContentPrimitive,
   DialogDescription as SheetDescriptionPrimitive,
   DialogTitle as SheetTitlePrimitive,
+  type DialogOpenChangeReason,
 } from "@ui-sdk/react/dialog";
 import { useGT } from "gt-react";
 import { XIcon } from "lucide-react";
 import { use, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { assignRef, ControlledOpenContext, renderRetainedPopup } from "~/components/ui/dialog";
+import {
+  ControlledOpenContext,
+  DialogOpenSourceContext,
+  renderRetainedPopup,
+} from "~/components/ui/dialog";
 import {
   CaptureActiveBeforeOpen,
+  composeRefs,
   createFinalFocusTracker,
   defaultPortalContainer,
   definedProps,
   FinalFocusTrackerContext,
   toUiSdkInitialFocus,
   useCompatFinalFocus,
+  withCompatChangeDetails,
   withDataSlot,
+  type CompatChangeDetails,
   type CompatFinalFocus,
   type CompatInitialFocus,
   type UiSdkProps,
 } from "~/components/ui/primitive";
 import { cn } from "~/lib/utils";
 
-function Sheet({ onOpenChange, container, ...props }: UiSdkProps<typeof SheetPrimitive>) {
+type SheetProps = Omit<UiSdkProps<typeof SheetPrimitive>, "onOpenChange"> & {
+  onOpenChange?:
+    | ((open: boolean, details: CompatChangeDetails<DialogOpenChangeReason>) => void)
+    | undefined;
+};
+
+function Sheet({ onOpenChange, container, ...props }: SheetProps) {
   const [finalFocusTracker] = useState(createFinalFocusTracker);
+  const openSourceRef = useRef<string>("keyboard");
   return (
     <ControlledOpenContext value={props.open}>
-      <FinalFocusTrackerContext value={finalFocusTracker}>
-        <CaptureActiveBeforeOpen open={props.open} tracker={finalFocusTracker} />
-        <SheetPrimitive
-          {...definedProps({
-            ...props,
-            container: container ?? defaultPortalContainer(),
-          })}
-          onOpenChange={(open, details) => {
-            if (open) {
-              finalFocusTracker.capture(
-                document.activeElement instanceof HTMLElement ? document.activeElement : null,
-              );
-            } else {
-              finalFocusTracker.runOnClose(details);
-            }
-            onOpenChange?.(open, details);
-          }}
-        />
-      </FinalFocusTrackerContext>
+      <DialogOpenSourceContext value={() => openSourceRef.current}>
+        <FinalFocusTrackerContext value={finalFocusTracker}>
+          <CaptureActiveBeforeOpen
+            open={props.open ?? props.defaultOpen}
+            tracker={finalFocusTracker}
+          />
+          <SheetPrimitive
+            {...definedProps({
+              ...props,
+              container:
+                container === undefined ? defaultPortalContainer() : (container ?? undefined),
+            })}
+            onOpenChange={(open, details) => {
+              if (open) {
+                finalFocusTracker.capture(
+                  document.activeElement instanceof HTMLElement ? document.activeElement : null,
+                );
+                const isTouchEvent =
+                  details.event !== undefined &&
+                  "pointerType" in details.event &&
+                  details.event.pointerType === "touch";
+                openSourceRef.current = isTouchEvent ? "touch" : details.source;
+              }
+              onOpenChange?.(open, withCompatChangeDetails(details));
+              if (!open && !details.canceled) {
+                finalFocusTracker.runOnClose(details);
+              }
+            }}
+          />
+        </FinalFocusTrackerContext>
+      </DialogOpenSourceContext>
     </ControlledOpenContext>
   );
 }
@@ -102,6 +129,7 @@ function SheetPopup({
 }: SheetPopupProps & { "data-slot"?: string | undefined }) {
   const gt = useGT();
   const popupRef = useRef<HTMLDivElement | null>(null);
+  const getOpenSource = use(DialogOpenSourceContext);
   const finalFocusTracker = use(FinalFocusTrackerContext);
   const transitionStyle =
     transitionDurationMs === undefined
@@ -118,7 +146,7 @@ function SheetPopup({
     return undefined;
   };
   const resolvedInitialFocus =
-    (initialFocus !== undefined ? toUiSdkInitialFocus(initialFocus) : undefined) ??
+    (initialFocus !== undefined ? toUiSdkInitialFocus(initialFocus, getOpenSource) : undefined) ??
     defaultInitialFocus;
 
   const primitiveProps = definedProps({
@@ -139,10 +167,13 @@ function SheetPopup({
         style={transitionStyle}
       />
       <SheetContentPrimitive
-        ref={(node) => {
-          popupRef.current = node;
-          assignRef(ref, node);
-        }}
+        ref={composeRefs(
+          popupRef,
+          (node) => {
+            finalFocusTracker?.setPopup(node);
+          },
+          ref,
+        )}
         className={cn(
           "fixed z-(--z-sheet) flex max-h-full min-h-0 min-w-0 flex-col bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 transition-[opacity,translate] duration-200 ease-in-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:before:hidden dark:before:shadow-[0_-1px_--theme(--color-white/6%)] [-webkit-app-region:no-drag]",
           side === "bottom" &&
@@ -155,6 +186,9 @@ function SheetPopup({
             "inset-y-0 end-0 h-dvh w-[calc(100%-(--spacing(12)))] max-w-md border-s data-ending-style:translate-x-8 data-starting-style:translate-x-8",
           variant === "inset" &&
             "before:hidden sm:rounded-2xl sm:border sm:before:rounded-[calc(var(--radius-2xl)-1px)] sm:**:data-[slot=sheet-footer]:rounded-b-[calc(var(--radius-2xl)-1px)]",
+          variant === "inset" && (side === "top" || side === "bottom") && "sm:inset-x-4 sm:w-auto",
+          variant === "inset" && side === "top" && "sm:top-4",
+          variant === "inset" && side === "bottom" && "sm:bottom-4",
           variant === "inset" &&
             (side === "left" || side === "right") &&
             "sm:inset-y-4 sm:h-[calc(100dvh-2rem)]",

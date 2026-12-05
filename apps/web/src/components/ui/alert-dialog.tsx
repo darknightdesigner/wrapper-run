@@ -11,8 +11,10 @@ import {
 } from "@ui-sdk/react/alert-dialog";
 import type { DialogOpenChangeDetails } from "@ui-sdk/react/dialog";
 import {
+  createContext,
   use,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -21,7 +23,6 @@ import {
 } from "react";
 
 import {
-  assignRef,
   ControlledOpenContext,
   DialogAction,
   DialogOpenSourceContext,
@@ -36,6 +37,7 @@ import {
 } from "~/components/ui/dialog-styles";
 import {
   CaptureActiveBeforeOpen,
+  composeRefs,
   createFinalFocusTracker,
   definedProps,
   FinalFocusTrackerContext,
@@ -50,6 +52,10 @@ import {
 } from "~/components/ui/primitive";
 import { cn } from "~/lib/utils";
 
+const AlertDialogPortalContainerSetterContext = createContext<
+  ((container: DocumentFragment | Element | null | undefined) => void) | null
+>(null);
+
 type AlertDialogProps = Omit<UiSdkProps<typeof AlertDialogPrimitive>, "onOpenChange"> & {
   actionsRef?: RefObject<DialogActions | null> | undefined;
   onOpenChange?:
@@ -60,11 +66,15 @@ type AlertDialogProps = Omit<UiSdkProps<typeof AlertDialogPrimitive>, "onOpenCha
 function AlertDialog({
   actionsRef,
   controller: controllerProp,
+  container: containerProp,
   onOpenChange,
   ...props
 }: AlertDialogProps) {
   const [localController] = useState(() => createAlertDialogController());
   const [finalFocusTracker] = useState(createFinalFocusTracker);
+  const [popupContainer, setPopupContainer] = useState<
+    DocumentFragment | Element | null | undefined
+  >(undefined);
   const controller: AlertDialogController = controllerProp ?? localController;
   const openSourceRef = useRef<string>("keyboard");
 
@@ -83,38 +93,45 @@ function AlertDialog({
 
   const primitiveProps = definedProps({
     ...props,
+    container: containerProp ?? popupContainer,
     controller,
   });
 
   return (
     <ControlledOpenContext value={props.open}>
       <DialogOpenSourceContext value={() => openSourceRef.current}>
-        <FinalFocusTrackerContext value={finalFocusTracker}>
-          <CaptureActiveBeforeOpen open={props.open} tracker={finalFocusTracker} />
-          <AlertDialogPrimitive
-            {...primitiveProps}
-            onOpenChange={(open: boolean, details: DialogOpenChangeDetails) => {
-              if (open) {
-                finalFocusTracker.capture(
-                  document.activeElement instanceof HTMLElement ? document.activeElement : null,
+        <AlertDialogPortalContainerSetterContext value={setPopupContainer}>
+          <FinalFocusTrackerContext value={finalFocusTracker}>
+            <CaptureActiveBeforeOpen
+              open={props.open ?? props.defaultOpen}
+              tracker={finalFocusTracker}
+            />
+            <AlertDialogPrimitive
+              {...primitiveProps}
+              onOpenChange={(open: boolean, details: DialogOpenChangeDetails) => {
+                if (open) {
+                  finalFocusTracker.capture(
+                    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+                  );
+                  const isTouchEvent =
+                    details.event !== undefined &&
+                    "pointerType" in details.event &&
+                    details.event.pointerType === "touch";
+                  openSourceRef.current = isTouchEvent ? "touch" : details.source;
+                }
+                onOpenChange?.(
+                  open,
+                  withCompatChangeDetails(
+                    details,
+                  ) as CompatChangeDetails<AlertDialogOpenChangeReason>,
                 );
-                const isTouchEvent =
-                  details.event !== undefined &&
-                  "pointerType" in details.event &&
-                  details.event.pointerType === "touch";
-                openSourceRef.current = isTouchEvent ? "touch" : details.source;
-              } else {
-                finalFocusTracker.runOnClose(details);
-              }
-              onOpenChange?.(
-                open,
-                withCompatChangeDetails(
-                  details,
-                ) as CompatChangeDetails<AlertDialogOpenChangeReason>,
-              );
-            }}
-          />
-        </FinalFocusTrackerContext>
+                if (!open && !details.canceled) {
+                  finalFocusTracker.runOnClose(details);
+                }
+              }}
+            />
+          </FinalFocusTrackerContext>
+        </AlertDialogPortalContainerSetterContext>
       </DialogOpenSourceContext>
     </ControlledOpenContext>
   );
@@ -178,10 +195,19 @@ function AlertDialogPopup({
   ...props
 }: AlertDialogPopupProps) {
   const finalFocusTracker = use(FinalFocusTrackerContext);
+  const setPortalContainer = use(AlertDialogPortalContainerSetterContext);
   const { popupRef, initialFocus: defaultInitialFocus } = useDialogActionInitialFocus();
   const resolvedInitialFocus =
     initialFocusProp !== undefined ? toUiSdkInitialFocus(initialFocusProp) : defaultInitialFocus;
   const resolvedFinalFocus = useCompatFinalFocus(finalFocusProp, finalFocusTracker);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs legacy popup portalContainer to AlertDialog root so backdrop and content share the same portal container
+  useLayoutEffect(() => {
+    setPortalContainer?.(portalContainer);
+    return () => {
+      setPortalContainer?.(undefined);
+    };
+  }, [portalContainer, setPortalContainer]);
 
   const primitiveProps = definedProps({
     ...props,
@@ -194,10 +220,13 @@ function AlertDialogPopup({
     <>
       <AlertDialogBackdrop />
       <AlertDialogContentPrimitive
-        ref={(node) => {
-          popupRef.current = node;
-          assignRef(ref, node);
-        }}
+        ref={composeRefs(
+          popupRef,
+          (node) => {
+            finalFocusTracker?.setPopup(node);
+          },
+          ref,
+        )}
         className={cn(
           DIALOG_POPUP_CLASS,
           "max-h-[calc(100dvh-2rem)] max-w-lg text-popover-foreground",

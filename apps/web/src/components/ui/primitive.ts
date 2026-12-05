@@ -62,6 +62,38 @@ function withDataSlot<State = unknown>(
   return (props, state) => renderElement(tag, { ...props, "data-slot": slot }, render, state);
 }
 
+function composeRefs<T>(...refs: Array<React.Ref<T> | undefined>): React.RefCallback<T> {
+  return (node) => {
+    const cleanups: Array<() => void> = [];
+    let hasCleanup = false;
+    for (const ref of refs) {
+      if (typeof ref === "function") {
+        const cleanup = ref(node);
+        if (typeof cleanup === "function") {
+          hasCleanup = true;
+          cleanups.push(cleanup);
+        } else {
+          cleanups.push(() => {
+            ref(null);
+          });
+        }
+      } else if (ref && typeof ref === "object") {
+        (ref as { current: T | null }).current = node;
+        cleanups.push(() => {
+          (ref as { current: T | null }).current = null;
+        });
+      }
+    }
+    if (hasCleanup) {
+      return () => {
+        for (const cleanup of cleanups) {
+          cleanup();
+        }
+      };
+    }
+  };
+}
+
 function defaultPortalContainer(): HTMLElement | undefined {
   return typeof document !== "undefined" ? document.body : undefined;
 }
@@ -73,9 +105,7 @@ function withPopupTriggerAttrs<State extends { open: boolean }>(
 ): RenderProp<State> {
   return (props, state) => {
     const stripDefaultButtonType =
-      render !== undefined &&
-      props.type === "button" &&
-      !(isValidElement(render) && render.type === "button");
+      isValidElement(render) && render.type !== "button" && props.type === "button";
     return renderElement(
       tag,
       {
@@ -217,9 +247,12 @@ function withCompatChangeDetails<Reason extends string>(
 
 interface FinalFocusTracker {
   capture: (el: HTMLElement | null) => void;
+  setPopup: (el: HTMLElement | null) => void;
+  setFallbackTarget: (el: HTMLElement | null) => void;
   setCallback: (
     fn: ((closeType: string) => HTMLElement | boolean | null | undefined) | null,
   ) => void;
+  consumeHandledClose: () => boolean;
   runOnClose: (details: {
     readonly reason: string;
     readonly source: string;
@@ -229,15 +262,34 @@ interface FinalFocusTracker {
 
 function createFinalFocusTracker(): FinalFocusTracker {
   let previousActive: HTMLElement | null = null;
+  let popupEl: HTMLElement | null = null;
+  let fallbackTarget: HTMLElement | null = null;
+  let handledClose = false;
   let callback: ((closeType: string) => HTMLElement | boolean | null | undefined) | null = null;
+  const canFocusElement = (el: HTMLElement | null): el is HTMLElement =>
+    !!(el && el.isConnected && el !== document.body && !el.closest(":disabled,[inert]")) &&
+    (typeof el.checkVisibility !== "function" || el.checkVisibility({ visibilityProperty: true }));
   return {
     capture(el) {
       previousActive = el;
+      handledClose = false;
+    },
+    setPopup(el) {
+      popupEl = el;
+    },
+    setFallbackTarget(el) {
+      fallbackTarget = el;
     },
     setCallback(fn) {
       callback = fn;
     },
+    consumeHandledClose() {
+      const handled = handledClose;
+      handledClose = false;
+      return handled;
+    },
     runOnClose(details) {
+      handledClose = true;
       if (!callback) return;
       const isTouch =
         details.event !== undefined &&
@@ -247,11 +299,27 @@ function createFinalFocusTracker(): FinalFocusTracker {
         details.reason === "escape-key" ? "keyboard" : isTouch ? "touch" : details.source;
       const result = callback(closeType);
       if (result === false) return;
+      if (!(result instanceof HTMLElement) && details.reason === "outside-press" && popupEl) {
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        if (
+          active instanceof HTMLElement &&
+          active !== document.body &&
+          !popupEl.contains(active)
+        ) {
+          return;
+        }
+      }
       const target =
         result instanceof HTMLElement
-          ? result
+          ? canFocusElement(result)
+            ? result
+            : canFocusElement(fallbackTarget)
+              ? fallbackTarget
+              : result
           : result === true || result === undefined
-            ? previousActive
+            ? canFocusElement(fallbackTarget)
+              ? fallbackTarget
+              : previousActive
             : null;
       if (target) {
         const focusTarget = () => {
@@ -282,13 +350,15 @@ function CaptureActiveBeforeOpen({
   tracker: FinalFocusTracker;
 }) {
   const wasOpenRef = useRef(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- captures activeElement before a controlled popup opens so finalFocus callbacks can restore it
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- captures activeElement before a controlled popup opens and runs finalFocus callbacks on prop-driven closes
   useLayoutEffect(() => {
     const isOpen = open === true;
     if (isOpen && !wasOpenRef.current) {
       tracker.capture(
         document.activeElement instanceof HTMLElement ? document.activeElement : null,
       );
+    } else if (!isOpen && wasOpenRef.current && !tracker.consumeHandledClose()) {
+      tracker.runOnClose({ reason: "imperative", source: "imperative" });
     }
     wasOpenRef.current = isOpen;
   }, [open, tracker]);
@@ -314,6 +384,7 @@ function useCompatFinalFocus(
 
 export {
   CaptureActiveBeforeOpen,
+  composeRefs,
   createFinalFocusTracker,
   defaultPortalContainer,
   definedProps,

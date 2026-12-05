@@ -185,6 +185,16 @@ function createCompatToastManager(): CompatToastManager {
   const metaById = new Map<string, InternalToastMeta>();
   let defaultTimeout: number | undefined;
 
+  toaster.subscribe(() => {
+    if (metaById.size === 0) return;
+    const activeIds = new Set(toaster.toasts().map((entry) => entry.id));
+    for (const key of metaById.keys()) {
+      if (!activeIds.has(key)) {
+        metaById.delete(key);
+      }
+    }
+  });
+
   return {
     toaster,
     setDefaultTimeout(timeout) {
@@ -204,7 +214,16 @@ function createCompatToastManager(): CompatToastManager {
     },
     update(id, options) {
       const prev = metaById.get(id);
-      const coreOptions = toCoreToastOptions(options, prev);
+      const existing = toaster.toasts().find((entry) => entry.id === id);
+      const effectiveOptions =
+        options.timeout === undefined &&
+        defaultTimeout !== undefined &&
+        options.type !== undefined &&
+        options.type !== "loading" &&
+        existing?.type === "loading"
+          ? { ...options, timeout: defaultTimeout }
+          : options;
+      const coreOptions = toCoreToastOptions(effectiveOptions, prev);
       if (coreOptions.data) {
         metaById.set(id, coreOptions.data as InternalToastMeta);
       }
@@ -242,6 +261,7 @@ interface AnchoredToastRecord {
   readonly positionerProps: ToastPositionerOptions | undefined;
   readonly data: ThreadToastData | undefined;
   readonly onClose: (() => void) | undefined;
+  readonly onRemove: (() => void) | undefined;
 }
 
 function createAnchoredToastStore() {
@@ -259,7 +279,10 @@ function createAnchoredToastStore() {
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
       if (records.length === 0) return;
-      for (const record of records) record.onClose?.();
+      for (const record of records) {
+        record.onClose?.();
+        record.onRemove?.();
+      }
       records = [];
       emit();
       return;
@@ -272,6 +295,7 @@ function createAnchoredToastStore() {
     const existing = records.find((record) => record.id === id);
     if (!existing) return;
     existing.onClose?.();
+    existing.onRemove?.();
     records = records.filter((record) => record.id !== id);
     emit();
   };
@@ -315,6 +339,7 @@ function createAnchoredToastStore() {
         positionerProps: options.positionerProps,
         data: options.data,
         onClose: options.onClose,
+        onRemove: options.onRemove,
       };
       records = [...records.filter((item) => item.id !== id), record];
       scheduleDismiss(id, options.timeout);
@@ -336,6 +361,7 @@ function createAnchoredToastStore() {
             : existing.positionerProps,
         data: options.data !== undefined ? options.data : existing.data,
         onClose: options.onClose !== undefined ? options.onClose : existing.onClose,
+        onRemove: options.onRemove !== undefined ? options.onRemove : existing.onRemove,
       };
       records = records.map((item) => (item.id === id ? updated : item));
       if (options.timeout !== undefined) scheduleDismiss(id, options.timeout);

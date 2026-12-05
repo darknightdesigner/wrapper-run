@@ -21,14 +21,18 @@ import { createContext, use, useEffect, useLayoutEffect, useRef, useState } from
 import type * as React from "react";
 
 import { Button } from "~/components/ui/button";
-import { assignRef } from "~/components/ui/dialog";
 import { DIALOG_BACKDROP_CLASS, DIALOG_POPUP_CLASS } from "~/components/ui/dialog-styles";
 import { Input } from "~/components/ui/input";
 import { closeOpenPopups } from "~/components/ui/open-popups";
 import {
+  CaptureActiveBeforeOpen,
+  composeRefs,
+  createFinalFocusTracker,
   definedProps,
+  FinalFocusTrackerContext,
   renderElement,
   toUiSdkFinalFocus,
+  useCompatFinalFocus,
   withCompatChangeDetails,
   withDataSlot,
   type CompatChangeDetails,
@@ -69,11 +73,13 @@ function CommandDialog({
   controller: controllerProp,
   disablePointerDismissal,
   closeOnOutsidePress,
+  onOpenChange,
   ...props
 }: UiSdkProps<typeof CommandDialogPrimitive> & {
   disablePointerDismissal?: boolean | undefined;
 }) {
   const [localController] = useState(() => createDialogController());
+  const [finalFocusTracker] = useState(createFinalFocusTracker);
   const controller = controllerProp ?? localController;
   const primitiveProps = definedProps({
     ...props,
@@ -82,7 +88,26 @@ function CommandDialog({
   });
   return (
     <CommandDialogControllerContext value={controller}>
-      <CommandDialogPrimitive {...primitiveProps} />
+      <FinalFocusTrackerContext value={finalFocusTracker}>
+        <CaptureActiveBeforeOpen
+          open={props.open ?? props.defaultOpen}
+          tracker={finalFocusTracker}
+        />
+        <CommandDialogPrimitive
+          {...primitiveProps}
+          onOpenChange={(open, details) => {
+            if (open) {
+              finalFocusTracker.capture(
+                document.activeElement instanceof HTMLElement ? document.activeElement : null,
+              );
+            }
+            onOpenChange?.(open, details);
+            if (!open && !details.canceled) {
+              finalFocusTracker.runOnClose(details);
+            }
+          }}
+        />
+      </FinalFocusTrackerContext>
     </CommandDialogControllerContext>
   );
 }
@@ -114,6 +139,7 @@ const canFocus = (el: HTMLElement | null): el is HTMLElement =>
   el.checkVisibility({ visibilityProperty: true });
 // Rendered inside the popup, so it mounts each time the palette opens.
 function CloseOpenPopups({ triggerRef }: { triggerRef: React.RefObject<HTMLElement | null> }) {
+  const finalFocusTracker = use(FinalFocusTrackerContext);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- capture the open popup trigger before focus moves or popups close
   useLayoutEffect(() => {
     const byId = (el: Element) => document.getElementById(el.getAttribute("aria-controls") ?? "");
@@ -122,8 +148,10 @@ function CloseOpenPopups({ triggerRef }: { triggerRef: React.RefObject<HTMLEleme
         "[data-open][aria-controls], [data-popup-open][aria-controls]",
       ),
     ];
-    triggerRef.current = open.find((el) => !el.closest(POPUP) && byId(el)?.closest(POPUP)) ?? null;
-  }, [triggerRef]);
+    const trigger = open.find((el) => !el.closest(POPUP) && byId(el)?.closest(POPUP)) ?? null;
+    triggerRef.current = trigger;
+    finalFocusTracker?.setFallbackTarget(trigger);
+  }, [finalFocusTracker, triggerRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- popups opened before the palette would stay drawn above it
   useEffect(closeOpenPopups, []);
   return null;
@@ -144,7 +172,9 @@ function CommandDialogPopup({
 }) {
   const popupRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const finalFocusTracker = use(FinalFocusTrackerContext);
   const nativeTitlebarHeight = useNativeTitlebarHeight();
+  const compatFinalFocus = useCompatFinalFocus(finalFocus, finalFocusTracker);
   // A popup open under the palette had focus, and that element is hidden once the popup closes,
   // so fall back to the popup's trigger.
   const resolveFinalFocus = () => {
@@ -153,7 +183,6 @@ function CommandDialogPopup({
     const active = document.activeElement;
     if (
       (resolved === undefined || resolved === "trigger") &&
-      typeof finalFocus !== "function" &&
       active &&
       active !== document.body &&
       !popupRef.current?.contains(active)
@@ -170,6 +199,10 @@ function CommandDialogPopup({
     const trigger = triggerRef.current;
     return canFocus(trigger) ? trigger : (target ?? undefined);
   };
+  const resolvedFinalFocus =
+    finalFocus === false || typeof finalFocus === "function"
+      ? (compatFinalFocus ?? "none")
+      : resolveFinalFocus;
   const primitiveProps = definedProps({
     ...props,
     style: {
@@ -189,11 +222,14 @@ function CommandDialogPopup({
             'input:not(:disabled):not([aria-hidden="true"])',
           ) ?? undefined
         }
-        finalFocus={resolveFinalFocus}
-        ref={(node) => {
-          popupRef.current = node;
-          assignRef(ref, node);
-        }}
+        finalFocus={resolvedFinalFocus}
+        ref={composeRefs(
+          popupRef,
+          (node) => {
+            finalFocusTracker?.setPopup(node);
+          },
+          ref,
+        )}
         className={cn(
           DIALOG_POPUP_CLASS,
           "bottom-auto top-[max(--spacing(4),4vh,calc(var(--command-titlebar-height)+--spacing(2)))] sm:top-[max(min(25vh,calc(90vh-26.25rem)),10vh,calc(var(--command-titlebar-height)+--spacing(2)))] pointer-events-auto max-h-105 max-w-xl text-foreground data-ending-style:pointer-events-none",
@@ -310,6 +346,8 @@ function Command({
             onValueChange: (highlighted, details) => {
               if (details.reason === "list-navigation" && details.index >= 0) {
                 lastNavIndexRef.current = details.index;
+              } else if (details.reason === "item-hover") {
+                lastNavIndexRef.current = null;
               } else if (
                 details.reason === "item-removed" &&
                 keepHighlight &&
@@ -509,15 +547,12 @@ function CommandItem({
   "aria-selected": ariaSelected,
   ...props
 }: UiSdkProps<typeof CommandItemPrimitive> & { active?: boolean | undefined }) {
-  const itemRef = useRef<HTMLDivElement | null>(null);
   const primitiveProps = definedProps({
     ...props,
     disabled,
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserves caller-controlled aria-selected when @ui-sdk/core's live listbox attrs overwrite it on store updates
-  useLayoutEffect(() => {
-    const el = itemRef.current;
+  const observeAriaSelected = (el: HTMLDivElement | null) => {
     if (!el || ariaSelected === undefined) return;
     const expected = String(ariaSelected);
     if (el.getAttribute("aria-selected") !== expected) {
@@ -529,15 +564,14 @@ function CommandItem({
       }
     });
     observer.observe(el, { attributes: true, attributeFilter: ["aria-selected"] });
-    return () => observer.disconnect();
-  }, [ariaSelected]);
+    return () => {
+      observer.disconnect();
+    };
+  };
 
   return (
     <CommandItemPrimitive
-      ref={(node) => {
-        itemRef.current = node;
-        assignRef(ref, node);
-      }}
+      ref={composeRefs(observeAriaSelected, ref)}
       className={cn(
         "flex min-h-8 cursor-default select-none items-center gap-2 rounded-lg px-2 py-1.5 text-base outline-none hover:bg-accent data-disabled:pointer-events-none data-selected:bg-foreground/[0.06] data-selected:text-foreground data-highlighted:bg-foreground/[0.09] data-highlighted:text-foreground [&[data-highlighted][data-selected]]:bg-foreground/[0.09] [&[data-highlighted][data-selected]]:text-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='text-'])]:text-muted-foreground",
         active !== undefined &&

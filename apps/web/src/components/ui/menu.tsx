@@ -30,9 +30,9 @@ import {
 } from "react";
 import type * as React from "react";
 
-import { assignRef } from "~/components/ui/dialog";
 import {
   CaptureActiveBeforeOpen,
+  composeRefs,
   createFinalFocusTracker,
   defaultPortalContainer,
   definedProps,
@@ -101,13 +101,14 @@ function MenuControlledInitialFocus({
   return null;
 }
 
-const MenuPortalHostContext = createContext<HTMLElement | null>(null);
+const MenuPortalHostContext = createContext<DocumentFragment | Element | null | undefined>(null);
 
 function Menu<Payload = unknown>({
   controller: controllerProp,
   actionsRef,
   highlightItemOnHover: _highlightItemOnHover,
   onOpenChange,
+  container,
   ...props
 }: MenuProps<Payload>) {
   const [ownController] = useState(() => createMenuController<Payload>());
@@ -124,7 +125,7 @@ function Menu<Payload = unknown>({
   const defaultOpenProp = props.defaultOpen;
 
   const ensurePortalHost = () => {
-    if (typeof document === "undefined" || !portalHost) return null;
+    if (container !== undefined || typeof document === "undefined" || !portalHost) return null;
     if (!portalHost.isConnected) {
       document.body.append(portalHost);
     }
@@ -134,13 +135,14 @@ function Menu<Payload = unknown>({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches the transient portal wrapper div to document.body when controlled-open or defaultOpen
   useLayoutEffect(() => {
     if (
+      container === undefined &&
       (isOpenProp === true || defaultOpenProp === true) &&
       portalHost &&
       !portalHost.isConnected
     ) {
       document.body.append(portalHost);
     }
-  }, [defaultOpenProp, isOpenProp, portalHost]);
+  }, [container, defaultOpenProp, isOpenProp, portalHost]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- removes transient menu portal host from document.body when unmounted
   useEffect(() => {
@@ -175,14 +177,18 @@ function Menu<Payload = unknown>({
   );
   const primitiveProps = definedProps({
     ...props,
+    container,
     controller,
   });
 
   return (
     <PopupActionsProvider value={popupActionsRef}>
       <FinalFocusTrackerContext value={finalFocusTracker}>
-        <MenuPortalHostContext value={portalHost}>
-          <CaptureActiveBeforeOpen open={props.open} tracker={finalFocusTracker} />
+        <MenuPortalHostContext value={container ?? portalHost}>
+          <CaptureActiveBeforeOpen
+            open={props.open ?? props.defaultOpen}
+            tracker={finalFocusTracker}
+          />
           <MenuPrimitive
             {...primitiveProps}
             onOpenChange={(open, details) => {
@@ -191,10 +197,11 @@ function Menu<Payload = unknown>({
                 finalFocusTracker.capture(
                   document.activeElement instanceof HTMLElement ? document.activeElement : null,
                 );
-              } else {
-                finalFocusTracker.runOnClose(details);
               }
               onOpenChange?.(open, withCompatChangeDetails(details));
+              if (!open && !details.canceled) {
+                finalFocusTracker.runOnClose(details);
+              }
             }}
           />
         </MenuPortalHostContext>
@@ -270,10 +277,13 @@ function MenuPopup({
 
   return (
     <MenuContentPrimitive
-      ref={(node) => {
-        popupRef.current = node;
-        assignRef(ref, node);
-      }}
+      ref={composeRefs(
+        popupRef,
+        (node) => {
+          finalFocusTracker?.setPopup(node);
+        },
+        ref,
+      )}
       className={cn(
         "z-[130] dropdown-glass relative flex origin-(--transform-origin) rounded-lg shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] outline-none focus:outline-none dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)]",
         // Electron drag hit-testing ignores z-index; opt portaled menus out to keep overlapping rows
@@ -336,20 +346,40 @@ function MenuSearchInput({
         <Input
           {...props}
           autoFocus={autoFocus}
-          ref={(node) => {
-            assignRef(ref, node);
-            if (node && autoFocus) {
-              const focusInput = () => {
-                if (node.isConnected) node.focus({ preventScroll: true });
-              };
-              queueMicrotask(focusInput);
-              requestAnimationFrame(focusInput);
-            }
-          }}
+          ref={composeRefs(ref, (node) => {
+            if (!node || !autoFocus) return;
+            let cancelled = false;
+            const focusInput = () => {
+              if (cancelled || !node.isConnected) return;
+              const active = document.activeElement;
+              const menu = node.closest('[role="menu"]');
+              if (
+                active instanceof HTMLElement &&
+                active !== node &&
+                active !== document.body &&
+                menu &&
+                !menu.contains(active) &&
+                active.getAttribute("data-slot") !== "menu-trigger"
+              ) {
+                return;
+              }
+              node.focus({ preventScroll: true });
+            };
+            queueMicrotask(focusInput);
+            const rafId = requestAnimationFrame(focusInput);
+            return () => {
+              cancelled = true;
+              cancelAnimationFrame(rafId);
+            };
+          })}
           className="rounded-none bg-transparent text-sm [&_input]:h-6.5 [&_input]:ps-5 [&_input]:font-sans [&_input]:leading-6.5"
           size="sm"
           unstyled
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) {
+              onKeyDown?.(event);
+              return;
+            }
             // Menu typeahead would otherwise take the letters; arrows still reach the items.
             const { key, shiftKey, ctrlKey, altKey, metaKey } = event;
             if (

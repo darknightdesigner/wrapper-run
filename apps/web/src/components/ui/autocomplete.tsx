@@ -9,6 +9,8 @@ import {
   AutocompleteItem as AutocompleteItemPrimitive,
   AutocompleteList as AutocompleteListPrimitive,
   AutocompleteTrigger as AutocompleteTriggerPrimitive,
+  createAutocompleteController,
+  type AutocompleteController,
   type AutocompleteOpenChangeReason,
   type AutocompleteValueChangeDetails,
 } from "@ui-sdk/react/autocomplete";
@@ -40,11 +42,15 @@ interface AutocompleteHighlightDetails {
 interface AutocompleteContextValue {
   itemToStringValue: ((item: unknown) => string) | undefined;
   itemsByKey: Map<string, unknown>;
+  controller: AutocompleteController | null;
+  openOnInputClick: boolean;
 }
 
 const AutocompleteContext = React.createContext<AutocompleteContextValue>({
   itemToStringValue: undefined,
   itemsByKey: new Map(),
+  controller: null,
+  openOnInputClick: false,
 });
 
 const CollectionItemsContext = React.createContext<ReadonlyArray<unknown>>([]);
@@ -87,14 +93,17 @@ function Autocomplete<Item = string>({
   itemToStringValue,
   mode,
   filter,
-  openOnInputClick,
+  openOnInputClick = false,
   openOnFocus,
   autoHighlight,
+  controller: controllerProp,
   onOpenChange,
   onValueChange,
   onItemHighlighted,
   ...props
 }: AutocompleteProps<Item>) {
+  const [ownController] = React.useState(() => createAutocompleteController());
+  const controller = controllerProp ?? ownController;
   const toKey = (item: Item) => (itemToStringValue ? itemToStringValue(item) : String(item));
   const itemsByKey = new Map<string, unknown>();
   const stringItems = items
@@ -109,9 +118,10 @@ function Autocomplete<Item = string>({
   const primitiveProps = definedProps({
     ...props,
     autoHighlight: autoHighlight === undefined ? undefined : Boolean(autoHighlight),
+    controller,
     filter: resolvedFilter,
     items: stringItems,
-    openOnFocus: openOnFocus ?? openOnInputClick,
+    openOnFocus,
   });
 
   return (
@@ -119,6 +129,8 @@ function Autocomplete<Item = string>({
       value={{
         itemToStringValue: itemToStringValue as ((item: unknown) => string) | undefined,
         itemsByKey,
+        controller,
+        openOnInputClick,
       }}
     >
       <AutocompletePrimitive
@@ -159,6 +171,7 @@ function AutocompleteInput({
   showClear = false,
   startAddon,
   size,
+  onClick,
   ...props
 }: Omit<UiSdkProps<typeof AutocompleteInputPrimitive>, "size" | "render"> & {
   showTrigger?: boolean | undefined;
@@ -167,6 +180,7 @@ function AutocompleteInput({
   size?: "sm" | "default" | "lg" | number | undefined;
   ref?: React.Ref<HTMLInputElement> | undefined;
 }) {
+  const { controller, openOnInputClick } = React.use(AutocompleteContext);
   const sizeValue = (size ?? "default") as "sm" | "default" | "lg" | number;
 
   return (
@@ -189,6 +203,12 @@ function AutocompleteInput({
             : "has-[+[data-slot=autocomplete-trigger],+[data-slot=autocomplete-clear]]:*:data-[slot=autocomplete-input]:pe-7",
           className,
         )}
+        onClick={(event) => {
+          onClick?.(event);
+          if (!event.defaultPrevented && openOnInputClick && controller && !controller.isOpen()) {
+            controller.open({ event: event.nativeEvent });
+          }
+        }}
         render={<Input nativeInput size={sizeValue} />}
         {...definedProps(props)}
       />

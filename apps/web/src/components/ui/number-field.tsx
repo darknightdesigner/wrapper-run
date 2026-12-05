@@ -9,8 +9,7 @@ import {
 import { MinusIcon, PlusIcon } from "lucide-react";
 import * as React from "react";
 
-import { assignRef } from "~/components/ui/dialog";
-import { definedProps, type UiSdkProps } from "~/components/ui/primitive";
+import { composeRefs, definedProps, type UiSdkProps } from "~/components/ui/primitive";
 import { cn } from "~/lib/utils";
 
 type NumberFieldCommitDetails = {
@@ -33,18 +32,22 @@ export function NumberField({
   className,
   size = "default",
   step,
+  format,
+  onValueChange,
   onValueCommit,
   onValueCommitted,
   ref,
   ...props
 }: NumberFieldProps): React.ReactElement {
-  const generatedId = React.useId();
-  const fieldId = id ?? generatedId;
-  const resolvedStep = step === "any" ? undefined : step;
+  const isAnyStep = step === "any";
+  const resolvedStep = isAnyStep ? undefined : step;
+  const resolvedFormat = isAnyStep ? { maximumFractionDigits: 10, ...format } : format;
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const pendingBlurEventRef = React.useRef<FocusEvent | undefined>(undefined);
+  const lastTypedInBoundsRef = React.useRef(false);
   const primitiveProps = definedProps({
     ...props,
+    format: resolvedFormat,
     step: resolvedStep,
   });
 
@@ -69,15 +72,26 @@ export function NumberField({
   return (
     <NumberFieldIdContext value={id}>
       <NumberInputPrimitive
-        ref={(node) => {
-          rootRef.current = node;
-          assignRef(ref, node);
-        }}
+        ref={composeRefs(rootRef, ref)}
         className={cn("flex w-full flex-col items-start gap-2", className)}
         data-size={size}
         data-slot="number-field"
-        id={fieldId}
+        onValueChange={(value, details) => {
+          if (isAnyStep) {
+            if (details.reason === "input-change") {
+              lastTypedInBoundsRef.current = true;
+            } else if (details.reason === "input-commit" && lastTypedInBoundsRef.current) {
+              lastTypedInBoundsRef.current = false;
+              details.cancel();
+              return;
+            } else {
+              lastTypedInBoundsRef.current = false;
+            }
+          }
+          onValueChange?.(value, details);
+        }}
         onValueCommit={(value, details) => {
+          lastTypedInBoundsRef.current = false;
           onValueCommit?.(value, details);
           if (onValueCommitted) {
             const blurEvent = pendingBlurEventRef.current;

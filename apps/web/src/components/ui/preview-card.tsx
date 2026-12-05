@@ -74,7 +74,7 @@ function PreviewCardPopup({
     <HoverCardContentPrimitive
       align={align}
       className={cn(
-        "max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover text-popover-foreground shadow-lg outline-none transition-[scale,opacity] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0",
+        "max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover text-popover-foreground shadow-lg outline-none transition-[scale,opacity] data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0 data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0",
         className,
       )}
       render={withDataSlot("preview-card-popup", render)}

@@ -1196,16 +1196,42 @@ export function ThemeEditorPanel({
     resizeStartRef.current = null;
   };
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the floating theme editor interactive alongside the modal Settings dialog
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the floating theme editor interactive alongside the modal Settings dialog while still going inert behind secondary modals
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
-    panel.inert = false;
+    const protoDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "inert");
+    const nativeGet = () => Boolean(protoDescriptor?.get?.call(panel));
+    const nativeSet = (value: boolean) => {
+      protoDescriptor?.set?.call(panel, value);
+    };
+    const hasSecondaryModal = () => {
+      if (document.querySelector('[role="alertdialog"][data-open]') !== null) {
+        return true;
+      }
+      if (document.querySelector("[data-app-modal]") !== null) {
+        return (
+          document.querySelector(
+            '[role="dialog"][data-open]:not([data-app-modal]):not([data-theme-editor-panel])',
+          ) !== null
+        );
+      }
+      return (
+        document.querySelectorAll('[role="dialog"][data-open]:not([data-theme-editor-panel])')
+          .length > 1
+      );
+    };
+    if (!hasSecondaryModal()) {
+      nativeSet(false);
+    }
     const ownDescriptor = Object.getOwnPropertyDescriptor(panel, "inert");
     Object.defineProperty(panel, "inert", {
       configurable: true,
-      get: () => false,
-      set: () => {},
+      get: nativeGet,
+      set(value: boolean) {
+        if (value && !hasSecondaryModal()) return;
+        nativeSet(value);
+      },
     });
     return () => {
       if (ownDescriptor) {

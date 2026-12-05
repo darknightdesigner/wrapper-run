@@ -48,10 +48,16 @@ export function BrowserSurfaceSlot(props: {
     const sheet = element.closest('[data-slot="sheet-viewport"], [data-slot="sheet-popup"]');
     const minZIndex = sheet ? Number(getComputedStyle(sheet).zIndex) + 1 || 0 : 0;
     if (sheet && minZIndex > 0) {
-      const inSheetPopup = sheet.getAttribute("data-slot") === "sheet-popup";
-      const container = inSheetPopup ? sheet : sheet.parentElement;
+      const inTopLayerSheet =
+        sheet.getAttribute("data-slot") === "sheet-popup" &&
+        sheet.hasAttribute("popover") &&
+        sheet.matches(":popover-open");
+      const container = inTopLayerSheet
+        ? sheet
+        : (sheet.parentElement?.querySelector(":scope > [data-right-panel-surface-overlays]") ??
+          sheet.parentElement);
       if (container) {
-        setLifted({ zIndex: minZIndex, container, relativeToContainer: inSheetPopup });
+        setLifted({ zIndex: minZIndex, container, relativeToContainer: inTopLayerSheet });
       }
     }
     const update = () => {

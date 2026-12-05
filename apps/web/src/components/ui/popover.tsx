@@ -19,9 +19,10 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 
-import { assignRef } from "~/components/ui/dialog";
 import {
+  composeRefs,
   defaultPortalContainer,
   definedProps,
   renderElement,
@@ -70,6 +71,10 @@ function PopoverCreateHandle<Payload = unknown>(): PopoverHandle<Payload> {
 }
 
 const PopoverTriggerElementContext = createContext<RefObject<HTMLElement | null> | null>(null);
+const PopoverMetaContext = createContext<{
+  readonly isControlled: boolean;
+  readonly close: (event?: Event) => void;
+} | null>(null);
 
 interface PopoverActions {
   close: () => void;
@@ -214,13 +219,18 @@ function Popover<Payload = unknown>({
   const [localController] = useState(() => createPopoverController<Payload>());
   const controller = unwrapPopoverController(handle) ?? controllerProp ?? localController;
   const triggerElRef = useRef<HTMLElement | null>(null);
-  const popupActionsRef = useRef<{ close: () => void } | null>({
-    close: () => {
-      controller.close();
-    },
-  });
+  const popupActionsRef = useRef<{ close: () => void } | null>(null);
   const [payload, setPayload] = useState<Payload | undefined>(() => controller.getPayload());
 
+  useImperativeHandle(
+    popupActionsRef,
+    () => ({
+      close: () => {
+        controller.close();
+      },
+    }),
+    [controller],
+  );
   useImperativeHandle(
     actionsRef,
     () => ({
@@ -270,11 +280,20 @@ function Popover<Payload = unknown>({
 
   return (
     <PopupActionsProvider value={popupActionsRef}>
-      <PopoverTriggerElementContext value={triggerElRef}>
-        <PopoverPrimitive {...primitiveProps}>
-          {typeof children === "function" ? children({ payload }) : children}
-        </PopoverPrimitive>
-      </PopoverTriggerElementContext>
+      <PopoverMetaContext
+        value={{
+          isControlled: props.open !== undefined,
+          close: (event) => {
+            controller.close(event ? { reason: "outside-press", event } : undefined);
+          },
+        }}
+      >
+        <PopoverTriggerElementContext value={triggerElRef}>
+          <PopoverPrimitive {...primitiveProps}>
+            {typeof children === "function" ? children({ payload }) : children}
+          </PopoverPrimitive>
+        </PopoverTriggerElementContext>
+      </PopoverMetaContext>
     </PopupActionsProvider>
   );
 }
@@ -315,10 +334,7 @@ function PopoverTrigger<Payload = unknown>({
 
   return (
     <PopoverTriggerPrimitive
-      ref={(node) => {
-        if (triggerElRef) triggerElRef.current = node;
-        assignRef(ref, node);
-      }}
+      ref={composeRefs(triggerElRef ?? undefined, ref)}
       render={withPopupTriggerAttrs("popover-trigger", render)}
       {...primitiveProps}
     >
@@ -371,19 +387,21 @@ function PopoverPopup({
   anchor,
   initialFocus,
   finalFocus,
-  touchBackdrop: _touchBackdrop = false,
+  touchBackdrop = false,
   ref,
   render,
   ...props
 }: PopoverPopupProps) {
   const popupRef = useRef<HTMLDivElement | null>(null);
+  const popoverMeta = use(PopoverMetaContext);
+  const portalContainer = props.container ?? defaultPortalContainer();
   const primitiveProps = definedProps({
     ...props,
     align,
     alignOffset,
     anchor: toUiSdkAnchor(anchor),
     collisionPadding: variant === "panel" ? 0 : undefined,
-    container: props.container ?? defaultPortalContainer(),
+    container: portalContainer,
     finalFocus: toUiSdkFinalFocus(finalFocus),
     initialFocus: toUiSdkInitialFocus(initialFocus),
     keepMounted,
@@ -393,10 +411,7 @@ function PopoverPopup({
 
   return (
     <PopoverContentPrimitive
-      ref={(node) => {
-        popupRef.current = node;
-        assignRef(ref, node);
-      }}
+      ref={composeRefs(popupRef, ref)}
       className={cn(
         "relative flex max-h-(--available-height) max-w-(--available-width) origin-(--transform-origin) rounded-lg text-popover-foreground outline-none transition-[width,height,scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] has-data-[slot=calendar]:rounded-xl has-data-[slot=calendar]:before:rounded-[calc(var(--radius-xl)-1px)] data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0 data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
         variant !== "panel" && "dropdown-glass",
@@ -422,7 +437,23 @@ function PopoverPopup({
             "data-slot": "popover-popup",
             children: (
               <>
-                {initialFocus !== undefined ? (
+                {touchBackdrop && state.open && portalContainer
+                  ? createPortal(
+                      // On touch, the backdrop consumes outside taps so closing cannot also activate the control beneath.
+                      <div
+                        aria-hidden="true"
+                        className="fixed inset-0 z-[129] hidden pointer-coarse:block"
+                        data-slot="popover-backdrop"
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          popoverMeta?.close(event.nativeEvent);
+                        }}
+                      />,
+                      portalContainer,
+                    )
+                  : null}
+                {initialFocus !== undefined && popoverMeta?.isControlled ? (
                   <PopoverControlledInitialFocus
                     open={state.open}
                     initialFocus={initialFocus}

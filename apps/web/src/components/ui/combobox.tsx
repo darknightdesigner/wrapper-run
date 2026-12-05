@@ -20,9 +20,9 @@ import {
 import { ChevronsUpDownIcon, SearchIcon, XIcon } from "lucide-react";
 import * as React from "react";
 
-import { assignRef } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import {
+  composeRefs,
   defaultPortalContainer,
   definedProps,
   renderElement,
@@ -442,16 +442,32 @@ function ComboboxSearchInput({ ref, ...props }: React.ComponentProps<typeof Comb
         />
         <ComboboxInput
           {...props}
-          ref={(node) => {
-            assignRef(ref, node);
-            if (node?.closest('[data-slot="combobox-content"]')) {
-              const focusInput = () => {
-                if (node.isConnected) node.focus({ preventScroll: true });
-              };
-              queueMicrotask(focusInput);
-              requestAnimationFrame(focusInput);
-            }
-          }}
+          ref={composeRefs(ref, (node) => {
+            if (!node?.closest('[data-slot="combobox-content"]')) return;
+            let cancelled = false;
+            const focusInput = () => {
+              if (cancelled || !node.isConnected) return;
+              const active = document.activeElement;
+              const popup = node.closest('[data-slot="combobox-content"]');
+              if (
+                active instanceof HTMLElement &&
+                active !== node &&
+                active !== document.body &&
+                popup &&
+                !popup.contains(active) &&
+                active.getAttribute("data-slot") !== "combobox-trigger"
+              ) {
+                return;
+              }
+              node.focus({ preventScroll: true });
+            };
+            queueMicrotask(focusInput);
+            const rafId = requestAnimationFrame(focusInput);
+            return () => {
+              cancelled = true;
+              cancelAnimationFrame(rafId);
+            };
+          })}
           className="flex w-full [&_input]:h-6.5 [&_input]:ps-5 [&_input]:font-sans [&_input]:leading-6.5"
           showTrigger={false}
           size="sm"
@@ -474,12 +490,11 @@ function ComboboxTrigger({
   const isInternalInputTrigger = role === "button";
   return (
     <ComboboxTriggerPrimitive
-      ref={(node) => {
-        assignRef(ref, node);
+      ref={composeRefs(ref, (node) => {
         if (!isInternalInputTrigger && setStandaloneTrigger) {
           setStandaloneTrigger(node);
         }
-      }}
+      })}
       render={(triggerProps, state) =>
         renderElement(
           "button",
@@ -741,28 +756,33 @@ function createComboboxFilter(options?: Intl.CollatorOptions) {
 
   return {
     contains<T>(item: T, query: string, itemToString?: (item: T) => string): boolean {
-      if (query.length === 0) return true;
-      const text = toText(item, itemToString);
-      const length = query.length;
+      const normalizedQuery = query.normalize("NFC");
+      if (normalizedQuery.length === 0) return true;
+      const text = toText(item, itemToString).normalize("NFC");
+      const length = normalizedQuery.length;
       if (text.length < length) return false;
       for (let index = 0; index <= text.length - length; index++) {
-        if (collator.compare(text.slice(index, index + length), query) === 0) {
+        if (collator.compare(text.slice(index, index + length), normalizedQuery) === 0) {
           return true;
         }
       }
       return false;
     },
     startsWith<T>(item: T, query: string, itemToString?: (item: T) => string): boolean {
-      if (query.length === 0) return true;
-      const text = toText(item, itemToString);
-      if (text.length < query.length) return false;
-      return collator.compare(text.slice(0, query.length), query) === 0;
+      const normalizedQuery = query.normalize("NFC");
+      if (normalizedQuery.length === 0) return true;
+      const text = toText(item, itemToString).normalize("NFC");
+      if (text.length < normalizedQuery.length) return false;
+      return collator.compare(text.slice(0, normalizedQuery.length), normalizedQuery) === 0;
     },
     endsWith<T>(item: T, query: string, itemToString?: (item: T) => string): boolean {
-      if (query.length === 0) return true;
-      const text = toText(item, itemToString);
-      if (text.length < query.length) return false;
-      return collator.compare(text.slice(text.length - query.length), query) === 0;
+      const normalizedQuery = query.normalize("NFC");
+      if (normalizedQuery.length === 0) return true;
+      const text = toText(item, itemToString).normalize("NFC");
+      if (text.length < normalizedQuery.length) return false;
+      return (
+        collator.compare(text.slice(text.length - normalizedQuery.length), normalizedQuery) === 0
+      );
     },
   };
 }

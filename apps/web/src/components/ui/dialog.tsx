@@ -18,7 +18,6 @@ import {
   type CSSProperties,
   createContext,
   type ReactNode,
-  type Ref,
   type RefObject,
   use,
   useImperativeHandle,
@@ -36,6 +35,7 @@ import {
 } from "~/components/ui/dialog-styles";
 import {
   CaptureActiveBeforeOpen,
+  composeRefs,
   createFinalFocusTracker,
   definedProps,
   FinalFocusTrackerContext,
@@ -65,12 +65,14 @@ interface DialogActions {
 
 type DialogChangeReason = DialogOpenChangeReason | "imperative-action";
 
-function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
-  if (typeof ref === "function") {
-    ref(value);
-  } else if (ref && typeof ref === "object") {
-    (ref as { current: T | null }).current = value;
-  }
+function ensureDialogPopoverDefaults(doc: Document) {
+  const styleId = "wrapper-dialog-popover-defaults";
+  if (doc.getElementById(styleId)) return;
+  const style = doc.createElement("style");
+  style.id = styleId;
+  style.textContent =
+    '@layer ui-sdk { :where([data-slot="dialog-popup"][data-variant="default"][popover]) { max-height: calc(100dvh - 2rem); max-width: min(32rem, calc(100vw - 2rem)); overflow-y: auto; } }';
+  doc.head.append(style);
 }
 
 function RetainedWhileClosed({ open, children }: { open: boolean; children: ReactNode }) {
@@ -121,6 +123,9 @@ function Dialog({
   const [mountedOpen, setMountedOpen] = useState(
     () => props.open === true || props.defaultOpen === true,
   );
+  if (typeof document !== "undefined") {
+    ensureDialogPopoverDefaults(document);
+  }
   const controller: DialogController = controllerProp ?? localController;
   const openSourceRef = useRef<string>("keyboard");
 
@@ -148,11 +153,13 @@ function Dialog({
       <DialogMountedOpenContext value={mountedOpen}>
         <DialogOpenSourceContext value={() => openSourceRef.current}>
           <FinalFocusTrackerContext value={finalFocusTracker}>
-            <CaptureActiveBeforeOpen open={props.open} tracker={finalFocusTracker} />
+            <CaptureActiveBeforeOpen
+              open={props.open ?? props.defaultOpen}
+              tracker={finalFocusTracker}
+            />
             <DialogPrimitive
               {...primitiveProps}
               onOpenChange={(open: boolean, details: DialogOpenChangeDetails) => {
-                if (!open && mountedOpen) setMountedOpen(false);
                 if (open) {
                   finalFocusTracker.capture(
                     document.activeElement instanceof HTMLElement ? document.activeElement : null,
@@ -162,10 +169,12 @@ function Dialog({
                     "pointerType" in details.event &&
                     details.event.pointerType === "touch";
                   openSourceRef.current = isTouchEvent ? "touch" : details.source;
-                } else {
-                  finalFocusTracker.runOnClose(details);
                 }
                 onOpenChange?.(open, withCompatChangeDetails(details));
+                if (!open && !details.canceled) {
+                  if (mountedOpen) setMountedOpen(false);
+                  finalFocusTracker.runOnClose(details);
+                }
               }}
             />
           </FinalFocusTrackerContext>
@@ -191,7 +200,7 @@ function useDialogActionInitialFocus() {
     if (action) return action;
     return (
       popup?.querySelector<HTMLElement>(
-        'button:not(:disabled):not([aria-disabled="true"]), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        'button:not(:disabled):not([aria-disabled="true"]), [href], input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
       ) ?? undefined
     );
   };
@@ -298,27 +307,25 @@ function DialogPopup({
             "--media-dialog-titlebar-height": `${nativeTitlebarHeight}px`,
             ...style,
           } as CSSProperties)
-        : ({
-            maxHeight: "calc(100dvh - 2rem)",
-            maxWidth: "calc(100vw - 2rem)",
-            overflowY: "auto",
-            ...style,
-          } as CSSProperties),
+        : style,
   });
 
   return (
     <>
       <DialogBackdrop className={variant === "media" ? "z-[60]" : undefined} variant={variant} />
       <DialogContentPrimitive
-        ref={(node) => {
-          popupRef.current = node;
-          assignRef(ref, node);
-        }}
+        ref={composeRefs(
+          popupRef,
+          (node) => {
+            finalFocusTracker?.setPopup(node);
+          },
+          ref,
+        )}
         className={cn(
           variant === "media" ? DIALOG_MEDIA_POPUP_CLASS : DIALOG_POPUP_CLASS,
           mountedOpen && "data-starting-style:scale-100 data-starting-style:opacity-100",
           "text-popover-foreground",
-          variant === "default" && "max-h-[calc(100dvh-2rem)] max-w-lg",
+          variant === "default" && "max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto",
           bottomStickOnMobile && variant === "default" && DIALOG_MOBILE_SHEET_CLASS,
           variant === "media" &&
             "z-[60] pb-6 pt-[calc(var(--media-dialog-titlebar-height,0px)+1.5rem)]",
@@ -327,6 +334,7 @@ function DialogPopup({
             "pt-[min(calc(var(--media-dialog-titlebar-height,0px)+1.5rem),50dvh)]",
           className,
         )}
+        data-variant={variant}
         render={renderRetainedPopup("dialog-popup", render)}
         {...primitiveProps}
       >
@@ -427,7 +435,6 @@ function DialogPanel({
 }
 
 export {
-  assignRef,
   ControlledOpenContext,
   DialogOpenSourceContext,
   renderRetainedPopup,

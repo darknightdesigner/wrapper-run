@@ -178,9 +178,10 @@ function Tooltip({
         }
       }
       onOpenChange?.(open, details);
-      if (!open && tracker) tracker.release(controller);
+      if (!open && !details.canceled && tracker) tracker.release(controller);
       if (
         !open &&
+        !details.canceled &&
         details.reason === "escape-key" &&
         details.event instanceof KeyboardEvent &&
         !forwardedTooltipEscapes.has(details.event)
@@ -236,7 +237,11 @@ function TooltipTrigger({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- forwards legacy per-trigger delay/closeDelay props up to the enclosing Tooltip root
   useLayoutEffect(() => {
-    if (!setTriggerTiming || (delay === undefined && closeDelay === undefined)) return;
+    if (!setTriggerTiming) return;
+    if (delay === undefined && closeDelay === undefined) {
+      setTriggerTiming((prev) => (prev === null ? prev : null));
+      return;
+    }
     setTriggerTiming((prev) =>
       prev?.delay === delay && prev?.closeDelay === closeDelay ? prev : { delay, closeDelay },
     );

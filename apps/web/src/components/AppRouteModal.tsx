@@ -83,6 +83,7 @@ export function AppRouteModal({
       actionsRef={actionsRef}
       // Portaled layers outside this tree (toasts, confirm dialogs) are not backdrop presses.
       disablePointerDismissal
+      persistentElements={["[data-theme-editor-panel]"]}
       onOpenChange={(nextOpen, eventDetails) => {
         if (nextOpen) return;
         // Held Esc repeats after a nested popup closes should not dismiss the modal.

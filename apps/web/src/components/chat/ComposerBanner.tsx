@@ -252,7 +252,7 @@ function Scroll({ className, children, ...props }: ComponentProps<typeof ScrollA
       {...props}
     >
       {}
-      <div className="[[data-has-overflow-y]>&]:pe-2">{children}</div>
+      <div className="[[data-overflow-y]>&]:pe-2">{children}</div>
     </ScrollArea>
   );
 }
