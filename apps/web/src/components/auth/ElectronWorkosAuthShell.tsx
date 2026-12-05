@@ -2,7 +2,6 @@ import { AuthKitProvider, useAuth } from "@workos/authkit-electron/react";
 import type { ReactNode } from "react";
 
 import { WrapperAuthProvider, type WrapperAuthUser } from "./WrapperAuthContext";
-import { WrapperSignInGate } from "./WrapperSignInGate";
 
 function normalizeUser(user: ReturnType<typeof useAuth>["user"]): WrapperAuthUser | null {
   if (!user) return null;
@@ -33,7 +32,7 @@ function ElectronWorkosAuthBridge({ children }: { readonly children: ReactNode }
         getAccessToken: () => getAccessToken(),
       }}
     >
-      <WrapperSignInGate>{children}</WrapperSignInGate>
+      {children}
     </WrapperAuthProvider>
   );
 }

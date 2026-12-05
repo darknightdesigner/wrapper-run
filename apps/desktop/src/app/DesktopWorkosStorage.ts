@@ -146,6 +146,10 @@ export function createDesktopWorkosStorage(options: DesktopWorkosStorageOptions)
         return safeStorage.decryptString(buffer);
       }
       if (stored.startsWith(AES_ENCRYPTED_PREFIX)) {
+        // Mirror the write policy: never accept fallback files when OS keychain is available.
+        if (safeStorage.isEncryptionAvailable()) {
+          return null;
+        }
         return decryptWithFallbackKey(tokenDirectory, stored.slice(AES_ENCRYPTED_PREFIX.length));
       }
       return null;

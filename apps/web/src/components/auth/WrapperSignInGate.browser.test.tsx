@@ -1,6 +1,9 @@
+import { createMemoryHistory, createRootRoute, createRouter } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
+import { AppRoot } from "../../AppRoot";
+import type { AppRouter } from "../../router";
 import { WrapperAuthProvider, type WrapperAuthState } from "./WrapperAuthContext";
 import { WrapperSignInGate } from "./WrapperSignInGate";
 
@@ -21,7 +24,7 @@ function makeAuthState(overrides: Partial<WrapperAuthState> = {}): WrapperAuthSt
 
 describe("WrapperSignInGate", () => {
   it("renders children immediately when WorkOS auth is not configured", async () => {
-    const screen = await render(
+    await using screen = await render(
       <WrapperAuthProvider value={makeAuthState({ isConfigured: false })}>
         <WrapperSignInGate>
           <div>App workspace</div>
@@ -34,7 +37,7 @@ describe("WrapperSignInGate", () => {
 
   it("blocks app entry until signed in when WorkOS auth is configured", async () => {
     const signIn = vi.fn(async () => {});
-    const screen = await render(
+    await using screen = await render(
       <WrapperAuthProvider value={makeAuthState({ isConfigured: true, isSignedIn: false, signIn })}>
         <WrapperSignInGate>
           <div>App workspace</div>
@@ -49,8 +52,43 @@ describe("WrapperSignInGate", () => {
     expect(signIn).toHaveBeenCalledTimes(1);
   });
 
+  it("renders inside AppRoot without relying on the test harness GTProvider", async () => {
+    const testRouter = createRouter({
+      routeTree: createRootRoute({ component: () => <div>App workspace</div> }),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    }) as unknown as AppRouter;
+
+    await using screen = await render(
+      <WrapperAuthProvider value={makeAuthState({ isConfigured: true, isSignedIn: false })}>
+        <AppRoot router={testRouter} />
+      </WrapperAuthProvider>,
+      { router: false, locale: false },
+    );
+
+    await expect.element(screen.getByRole("heading", { name: /Sign in to/ })).toBeVisible();
+    expect(screen.getByText("App workspace").query()).toBeNull();
+  });
+
+  it("strips the internal authkit-electron prefix from displayed errors", async () => {
+    await using screen = await render(
+      <WrapperAuthProvider
+        value={makeAuthState({
+          isConfigured: true,
+          isSignedIn: false,
+          error: "[authkit-electron] signIn failed: Browser sign-in was cancelled.",
+        })}
+      >
+        <WrapperSignInGate>
+          <div>App workspace</div>
+        </WrapperSignInGate>
+      </WrapperAuthProvider>,
+    );
+
+    await expect.element(screen.getByText("Browser sign-in was cancelled.")).toBeVisible();
+  });
+
   it("renders children once signed in", async () => {
-    const screen = await render(
+    await using screen = await render(
       <WrapperAuthProvider
         value={makeAuthState({
           isConfigured: true,

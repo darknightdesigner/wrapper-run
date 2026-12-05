@@ -1,5 +1,5 @@
 import * as Electron from "electron";
-import { toRendererAuthPayload } from "@workos/authkit-electron";
+import { toRendererAuthPayload, type AuthResult, type TokenStorage } from "@workos/authkit-electron";
 import {
   IPC_CHANNELS,
   broadcastAuthChange,
@@ -61,16 +61,13 @@ function readCallbackErrorDescription(url: string): string | undefined {
 
 export function resolveWorkosClientId(
   env: Readonly<Record<string, string | undefined>>,
+  isPackaged = false,
   buildClientId: string | undefined = typeof __WRAPPER_BUILD_WORKOS_CLIENT_ID__ === "undefined"
     ? undefined
     : __WRAPPER_BUILD_WORKOS_CLIENT_ID__,
 ): string | undefined {
-  const candidates = [
-    env.WRAPPER_WORKOS_CLIENT_ID,
-    env.VITE_WORKOS_CLIENT_ID,
-    env.WORKOS_CLIENT_ID,
-    buildClientId,
-  ];
+  const runtimeOverride = env.WRAPPER_WORKOS_CLIENT_ID;
+  const candidates = isPackaged ? [buildClientId, runtimeOverride] : [runtimeOverride, buildClientId];
   for (const candidate of candidates) {
     const trimmed = candidate?.trim();
     if (trimmed) {
@@ -78,6 +75,50 @@ export function resolveWorkosClientId(
     }
   }
   return undefined;
+}
+
+/**
+ * Allows already-signed-in users to keep opening local workspaces while offline.
+ * If WorkOS rejected the token (`TokenValidationError`), `@workos/authkit-electron` already
+ * cleared `storage`, so `storage.getSession()` is null and the user stays signed out.
+ */
+export function withOfflineCachedSession(
+  manager: SessionManager,
+  storage: Pick<TokenStorage, "getSession">,
+  parseTokenClaims: Pick<AuthKitCore, "parseTokenClaims">["parseTokenClaims"],
+): SessionManager {
+  return {
+    ...manager,
+    async getUser(): Promise<AuthResult> {
+      const live = await manager.getUser();
+      if (live.user !== null) {
+        return live;
+      }
+      const cached = storage.getSession();
+      if (!cached) {
+        return live;
+      }
+      try {
+        const claims = parseTokenClaims(cached.accessToken);
+        return {
+          user: cached.user,
+          sessionId: claims.sid,
+          accessToken: cached.accessToken,
+          refreshToken: cached.refreshToken,
+          claims,
+          ...(cached.impersonator ? { impersonator: cached.impersonator } : {}),
+          ...(claims.org_id ? { organizationId: claims.org_id } : {}),
+          ...(claims.role ? { role: claims.role } : {}),
+          ...(claims.roles ? { roles: claims.roles } : {}),
+          ...(claims.permissions ? { permissions: claims.permissions } : {}),
+          ...(claims.entitlements ? { entitlements: claims.entitlements } : {}),
+          ...(claims.feature_flags ? { featureFlags: claims.feature_flags } : {}),
+        };
+      } catch {
+        return live;
+      }
+    },
+  };
 }
 
 export class DesktopWorkosAuthInitializationError extends Schema.TaggedError<DesktopWorkosAuthInitializationError>()(
@@ -217,7 +258,7 @@ export const make = Effect.fn("desktop.workosAuth.make")(function* (
   const safeStorage: SafeStorageLike = deps.safeStorage ?? Electron.safeStorage;
   const shell: ShellLike = deps.shell ?? Electron.shell;
 
-  const clientId = resolveWorkosClientId(env, deps.buildClientId);
+  const clientId = resolveWorkosClientId(env, environment.isPackaged, deps.buildClientId);
   if (!clientId) {
     yield* Effect.acquireRelease(
       Effect.sync(() => registerUnconfiguredIpcHandlers(ipcMain)),
@@ -247,7 +288,7 @@ export const make = Effect.fn("desktop.workosAuth.make")(function* (
         const core = new AuthKitCore(authKitConfig, client, sessionEncryption);
         const operations = new AuthOperations(core, client, authKitConfig, sessionEncryption);
         const ceremony = createCeremony(config, { shell });
-        const manager = createSessionManager({
+        const baseManager = createSessionManager({
           core,
           operations,
           storage,
@@ -255,6 +296,9 @@ export const make = Effect.fn("desktop.workosAuth.make")(function* (
           clientId,
           ceremony,
         });
+        const manager = withOfflineCachedSession(baseManager, storage, (token) =>
+          core.parseTokenClaims(token),
+        );
         const emitAuthChange = (payload: ReturnType<typeof toRendererAuthPayload>) =>
           broadcastAuthChange(payload, { browserWindow });
         const emitAuthError = (error: { code: string; message: string }) =>

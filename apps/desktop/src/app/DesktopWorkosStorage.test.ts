@@ -93,5 +93,16 @@ describe("createDesktopWorkosStorage", () => {
     });
     expect(reloaded.getSession()).toEqual(sampleSession);
     expect(reloaded.getOrCreateCookiePassword().length).toBeGreaterThanOrEqual(32);
+
+    const availableSafeStorage: SafeStorageLike = {
+      isEncryptionAvailable: () => true,
+      encryptString: (plainText) => Buffer.from(plainText, "utf8"),
+      decryptString: (encrypted) => encrypted.toString("utf8"),
+    };
+    const withKeychain = createDesktopWorkosStorage({
+      tokenDirectory,
+      safeStorage: availableSafeStorage,
+    });
+    expect(withKeychain.getSession()).toBeNull();
   });
 });

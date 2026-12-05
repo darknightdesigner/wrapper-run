@@ -53,16 +53,65 @@ describe("DesktopWorkosAuth", () => {
     assert.isFalse(DesktopWorkosAuth.isWorkosCallbackUrl("not-a-url", true));
   });
 
-  it("resolves client ID from env before build fallback", () => {
+  it("resolves client ID safely without reading unrelated WORKOS_CLIENT_ID env vars", () => {
     assert.equal(
       DesktopWorkosAuth.resolveWorkosClientId(
-        { VITE_WORKOS_CLIENT_ID: "client_env" },
+        { WRAPPER_WORKOS_CLIENT_ID: "client_env", WORKOS_CLIENT_ID: "client_other_project" },
+        false,
         "client_build",
       ),
       "client_env",
     );
-    assert.equal(DesktopWorkosAuth.resolveWorkosClientId({}, "client_build"), "client_build");
-    assert.isUndefined(DesktopWorkosAuth.resolveWorkosClientId({}, "   "));
+    assert.equal(
+      DesktopWorkosAuth.resolveWorkosClientId(
+        { WORKOS_CLIENT_ID: "client_other_project", VITE_WORKOS_CLIENT_ID: "client_other_vite" },
+        false,
+        "client_build",
+      ),
+      "client_build",
+    );
+    assert.equal(
+      DesktopWorkosAuth.resolveWorkosClientId(
+        { WRAPPER_WORKOS_CLIENT_ID: "client_env" },
+        true,
+        "client_build",
+      ),
+      "client_build",
+    );
+    assert.isUndefined(DesktopWorkosAuth.resolveWorkosClientId({}, false, "   "));
+  });
+
+  it("keeps cached user signed in during transient offline errors but stays signed out when cleared", async () => {
+    let cachedSession: {
+      accessToken: string;
+      refreshToken: string;
+      user: { id: string; email: string };
+    } | null = {
+      accessToken: "cached_access",
+      refreshToken: "cached_refresh",
+      user: { id: "user_1", email: "andres@wrapper.run" },
+    };
+    const baseManager = {
+      getUser: async () => ({ user: null }),
+      getAccessToken: async () => null,
+      signOut: async () => ({ logoutUrl: "" }),
+      switchToOrganization: async () => ({ user: null }),
+      beginSignIn: async () => {},
+      completeCallback: async () => ({ user: null }),
+    };
+    const wrapped = DesktopWorkosAuth.withOfflineCachedSession(
+      baseManager,
+      { getSession: () => cachedSession as never },
+      () => ({ sid: "sess_1", sub: "user_1" }) as never,
+    );
+
+    const offlineResult = await wrapped.getUser();
+    assert.equal(offlineResult.user?.id, "user_1");
+    assert.isNull(await wrapped.getAccessToken());
+
+    cachedSession = null;
+    const clearedResult = await wrapped.getUser();
+    assert.isNull(clearedResult.user);
   });
 
   it.effect("registers safe unconfigured IPC handlers when no WorkOS client ID is set", () =>

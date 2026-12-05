@@ -1,8 +1,7 @@
 import { AuthKitProvider, useAuth } from "@workos-inc/authkit-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { WrapperAuthProvider, type WrapperAuthUser } from "./WrapperAuthContext";
-import { WrapperSignInGate } from "./WrapperSignInGate";
 
 function normalizeUser(user: ReturnType<typeof useAuth>["user"]): WrapperAuthUser | null {
   if (!user) return null;
@@ -17,6 +16,7 @@ function normalizeUser(user: ReturnType<typeof useAuth>["user"]): WrapperAuthUse
 
 function BrowserWorkosAuthBridge({ children }: { readonly children: ReactNode }) {
   const { isLoading, user, signIn, signOut, getAccessToken } = useAuth();
+  const [authError, setAuthError] = useState<string | null>(null);
   const normalizedUser = normalizeUser(user);
 
   return (
@@ -27,11 +27,19 @@ function BrowserWorkosAuthBridge({ children }: { readonly children: ReactNode })
         isSignedIn: normalizedUser !== null,
         user: normalizedUser,
         userId: normalizedUser?.id ?? null,
-        error: null,
+        error: normalizedUser ? null : authError,
         signIn: async () => {
-          await signIn();
+          setAuthError(null);
+          try {
+            await signIn();
+          } catch (cause) {
+            const message = cause instanceof Error ? cause.message : String(cause);
+            setAuthError(message);
+            throw cause;
+          }
         },
         signOut: async () => {
+          setAuthError(null);
           await signOut();
         },
         getAccessToken: async () => {
@@ -43,7 +51,7 @@ function BrowserWorkosAuthBridge({ children }: { readonly children: ReactNode })
         },
       }}
     >
-      <WrapperSignInGate>{children}</WrapperSignInGate>
+      {children}
     </WrapperAuthProvider>
   );
 }

@@ -9,6 +9,12 @@ import { Spinner } from "../ui/spinner";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { useWrapperAuth } from "./WrapperAuthContext";
 
+function formatSignInError(raw: string | null): string | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/^\[authkit-electron\]\s*signIn failed:\s*/i, "").trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
 /** Blocks app entry until signed in whenever WorkOS auth is configured. */
 export function WrapperSignInGate({ children }: { readonly children: ReactNode }) {
   const { isConfigured, isLoaded, isSignedIn, error, signIn } = useWrapperAuth();
@@ -20,24 +26,26 @@ export function WrapperSignInGate({ children }: { readonly children: ReactNode }
     return children;
   }
 
-  const handleSignIn = async () => {
+  const handleSignIn = () => {
     if (signingIn) return;
     setSigningIn(true);
     setLocalError(null);
-    try {
-      await signIn();
-    } catch (cause) {
-      setLocalError(
-        cause instanceof Error && cause.message.trim().length > 0
-          ? cause.message
-          : gt`Could not start sign-in. Try again.`,
-      );
-    } finally {
-      setSigningIn(false);
-    }
+    void signIn().then(
+      () => {
+        setSigningIn(false);
+      },
+      (cause: unknown) => {
+        setLocalError(
+          cause instanceof Error && cause.message.trim().length > 0
+            ? cause.message
+            : gt`Could not start sign-in. Try again.`,
+        );
+        setSigningIn(false);
+      },
+    );
   };
 
-  const displayError = localError ?? error;
+  const displayError = formatSignInError(localError ?? error);
 
   return (
     <div className="flex h-dvh min-h-0 w-full flex-col bg-background text-foreground">
@@ -59,7 +67,7 @@ export function WrapperSignInGate({ children }: { readonly children: ReactNode }
             </div>
           ) : (
             <div className="flex flex-col items-start gap-3">
-              <Button disabled={signingIn} onClick={() => void handleSignIn()}>
+              <Button disabled={signingIn} onClick={handleSignIn}>
                 <LogInIcon className="size-4" />
                 {signingIn ? <T>Opening browser…</T> : <T>Sign in</T>}
               </Button>

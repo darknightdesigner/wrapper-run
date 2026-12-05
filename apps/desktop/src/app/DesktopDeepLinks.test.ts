@@ -1,11 +1,11 @@
 import * as NodePathLayer from "@effect/platform-node/NodePath";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import { beforeEach, vi } from "vite-plus/test";
 
 vi.mock("electron", () => ({
@@ -126,6 +126,7 @@ describe("DesktopDeepLinks", () => {
       const listeners = new Map<string, (...args: unknown[]) => void>();
       const handledCallbacks: string[] = [];
       const revealedWindows: unknown[] = [];
+      const revealed = yield* Deferred.make<void>();
       const fakeWindow = { id: "main-window" };
       const { electronApp, layer } = makeDeepLinksLayer({ isDevelopment: true, listeners });
 
@@ -149,11 +150,11 @@ describe("DesktopDeepLinks", () => {
           yield* deepLinks.configure.pipe(
             Effect.provideService(ElectronApp.ElectronApp, electronApp),
             Effect.provideService(ElectronWindow.ElectronWindow, {
-              currentMainOrFirst: Effect.succeed(Option.some(fakeWindow)),
+              currentMainOrFirst: Effect.succeedSome(fakeWindow),
               reveal: (win: unknown) =>
                 Effect.sync(() => {
                   revealedWindows.push(win);
-                }),
+                }).pipe(Effect.andThen(Deferred.succeed(revealed, undefined)), Effect.asVoid),
             } as unknown as ElectronWindow.ElectronWindow["Service"]),
             Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
             Effect.provideService(DesktopWorkosAuth.DesktopWorkosAuth, {
@@ -166,7 +167,7 @@ describe("DesktopDeepLinks", () => {
             }),
           );
 
-          yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10)));
+          yield* Deferred.await(revealed);
         }).pipe(Effect.provide(layer)),
       ).pipe(Effect.provideService(HostProcess.Arguments, []));
 
