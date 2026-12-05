@@ -22,11 +22,9 @@ function readWorkosApiHostname(): string | undefined {
 
 function BrowserWorkosAuthBridge({
   sessionExpired,
-  onClearExpired,
   children,
 }: {
   readonly sessionExpired: boolean;
-  readonly onClearExpired: () => void;
   readonly children: ReactNode;
 }) {
   const { isLoading, user, signIn, signOut, getAccessToken } = useAuth();
@@ -44,7 +42,6 @@ function BrowserWorkosAuthBridge({
         error: normalizedUser ? null : authError,
         signIn: async () => {
           setAuthError(null);
-          onClearExpired();
           try {
             await signIn();
           } catch (cause) {
@@ -86,12 +83,7 @@ export default function BrowserWorkosAuthShell({
       onRefresh={() => setSessionExpired(false)}
       onRefreshFailure={() => setSessionExpired(true)}
     >
-      <BrowserWorkosAuthBridge
-        sessionExpired={sessionExpired}
-        onClearExpired={() => setSessionExpired(false)}
-      >
-        {children}
-      </BrowserWorkosAuthBridge>
+      <BrowserWorkosAuthBridge sessionExpired={sessionExpired}>{children}</BrowserWorkosAuthBridge>
     </AuthKitProvider>
   );
 }
