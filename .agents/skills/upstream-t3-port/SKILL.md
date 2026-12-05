@@ -11,7 +11,7 @@ This skill file must only be modified through a reviewed pull request.
 
 ## Fixed Rules
 
-1. **Never downgrade risk:** The classifier in `scripts/upstream-t3-port/classifier.ts` is the source of truth. Auth (server/provider auth), permissions, orchestration core, contracts, database/migrations, and build/release files are always `high` risk (`review-pr`).
+1. **Never downgrade risk:** The classifier in `scripts/upstream-t3-port/classifier.ts` is the source of truth. Auth (server/provider auth, desktop identity, deep links, and relay auth), permissions, orchestration core, contracts, database/migrations, and build/release files are always `high` risk (`review-pr`).
 2. **Never pull UI screen changes:** `apps/web/` screens, UI SDK components, Clerk web auth UI, styling, and branding belong to Wrapper. Pure UI/non-fork/unsupported-provider commits are skipped; if a commit mixes supported provider code with skipped paths, it is promoted to `high` risk (`review-pr`) and must be split manually.
 3. **Every port opens a PR:** Never push directly to `main` and never enable auto-merge.
 4. **Always log decisions:** Record what was ported, what was skipped, and why in `docs/upstream-ports/log.jsonl`, a run report under `docs/upstream-ports/runs/`, and `docs/upstream-ports/state.json` inside the reviewed PR.
@@ -19,7 +19,7 @@ This skill file must only be modified through a reviewed pull request.
 ## Procedure
 
 1. Start from a clean `main` branch and create `port/upstream-YYYY-MM-DD`.
-2. Run the deterministic scanner (read-only):
+2. Run the deterministic scanner (writes no tracked repo files unless `--record-log` is passed; local runs fetch `upstream` refs):
    ```bash
    node scripts/upstream-t3-port/scan.ts --json --max 500
    ```

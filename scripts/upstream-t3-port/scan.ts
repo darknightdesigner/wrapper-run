@@ -41,10 +41,12 @@ const GitHubCompareResponseSchema = Schema.Struct({
       commit: Schema.Struct({
         message: Schema.String,
         author: Schema.optional(
-          Schema.Struct({
-            name: Schema.optional(Schema.String),
-            date: Schema.optional(Schema.String),
-          }),
+          Schema.NullOr(
+            Schema.Struct({
+              name: Schema.optional(Schema.NullOr(Schema.String)),
+              date: Schema.optional(Schema.NullOr(Schema.String)),
+            }),
+          ),
         ),
       }),
     }),
@@ -122,6 +124,7 @@ const parseNextLinkUrl = (linkHeader: string | undefined): string | undefined =>
 const runGit = Effect.fn("UpstreamT3Port.runGit")(function* (
   cwd: string,
   args: ReadonlyArray<string>,
+  timeoutMs = 15_000,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   return yield* Effect.scoped(
@@ -137,21 +140,21 @@ const runGit = Effect.fn("UpstreamT3Port.runGit")(function* (
       );
       return { stdout, stderr, exitCode };
     }),
-  );
+  ).pipe(Effect.timeoutOption(timeoutMs));
 });
 
 const checkCleanApply = Effect.fn("UpstreamT3Port.checkCleanApply")(function* (
   repoRoot: string,
   sha: string,
 ): Effect.fn.Return<boolean | undefined, never, ChildProcessSpawner.ChildProcessSpawner> {
-  const result = yield* runGit(repoRoot, [
-    "merge-tree",
-    "--write-tree",
-    "--merge-base",
-    `${sha}^`,
-    "HEAD",
-    sha,
-  ]).pipe(Effect.orElseSucceed(() => undefined));
+  const result = yield* runGit(
+    repoRoot,
+    ["merge-tree", "--write-tree", "--merge-base", `${sha}^`, "HEAD", sha],
+    10_000,
+  ).pipe(
+    Effect.map(Option.getOrUndefined),
+    Effect.orElseSucceed(() => undefined),
+  );
   if (result === undefined) return undefined;
   if (result.exitCode === 0) return true;
   if (result.exitCode === 1) return false;
@@ -166,31 +169,39 @@ const tryFetchViaLocalGit = Effect.fn("UpstreamT3Port.tryFetchViaLocalGit")(func
   maxCommits: number,
 ): Effect.fn.Return<FetchedCommits | null, never, ChildProcessSpawner.ChildProcessSpawner> {
   return yield* Effect.gen(function* () {
-    const remotesResult = yield* runGit(repoRoot, ["remote"]);
-    if (remotesResult.exitCode !== 0) return null;
-    const remotes = remotesResult.stdout
+    const remotesOpt = yield* runGit(repoRoot, ["remote"], 5_000);
+    if (Option.isNone(remotesOpt) || remotesOpt.value.exitCode !== 0) return null;
+    const remotes = remotesOpt.value.stdout
       .trim()
       .split("\n")
       .map((entry) => entry.trim());
     if (!remotes.includes("upstream")) return null;
 
-    const fetchResult = yield* runGit(repoRoot, ["fetch", "--quiet", "upstream", upstreamBranch]);
-    if (fetchResult.exitCode !== 0) return null;
+    const fetchOpt = yield* runGit(
+      repoRoot,
+      ["fetch", "--quiet", "upstream", upstreamBranch],
+      30_000,
+    );
+    if (Option.isNone(fetchOpt) || fetchOpt.value.exitCode !== 0) return null;
 
     const resolvedHeadRef = headRef === upstreamBranch ? `upstream/${upstreamBranch}` : headRef;
-    const headResult = yield* runGit(repoRoot, ["rev-parse", resolvedHeadRef]);
-    if (headResult.exitCode !== 0) return null;
-    const targetHeadSha = headResult.stdout.trim();
+    const headOpt = yield* runGit(repoRoot, ["rev-parse", resolvedHeadRef], 5_000);
+    if (Option.isNone(headOpt) || headOpt.value.exitCode !== 0) return null;
+    const targetHeadSha = headOpt.value.stdout.trim();
 
-    const logResult = yield* runGit(repoRoot, [
-      "log",
-      "--first-parent",
-      "--reverse",
-      "--format=%H%x1f%s%x1f%an%x1f%aI",
-      `${baseSha}..${targetHeadSha}`,
-    ]);
-    if (logResult.exitCode !== 0) return null;
-    const logRaw = logResult.stdout.trim();
+    const logOpt = yield* runGit(
+      repoRoot,
+      [
+        "log",
+        "--first-parent",
+        "--reverse",
+        "--format=%H%x1f%s%x1f%an%x1f%aI",
+        `${baseSha}..${targetHeadSha}`,
+      ],
+      15_000,
+    );
+    if (Option.isNone(logOpt) || logOpt.value.exitCode !== 0) return null;
+    const logRaw = logOpt.value.stdout.trim();
     if (!logRaw) {
       return {
         headSha: baseSha,
@@ -209,19 +220,23 @@ const tryFetchViaLocalGit = Effect.fn("UpstreamT3Port.tryFetchViaLocalGit")(func
     for (const line of lines) {
       const [sha, subject, author, authoredAt] = line.split("\x1f");
       if (!sha) continue;
-      const diffResult = yield* runGit(repoRoot, [
-        "diff-tree",
-        "--no-commit-id",
-        "--name-only",
-        "--no-renames",
-        "-r",
-        "-m",
-        "--first-parent",
-        "-z",
-        sha,
-      ]);
-      if (diffResult.exitCode !== 0) return null;
-      const files = diffResult.stdout.split("\0").filter((entry) => entry.length > 0);
+      const diffOpt = yield* runGit(
+        repoRoot,
+        [
+          "diff-tree",
+          "--no-commit-id",
+          "--name-only",
+          "--no-renames",
+          "-r",
+          "-m",
+          "--first-parent",
+          "-z",
+          sha,
+        ],
+        10_000,
+      );
+      if (Option.isNone(diffOpt) || diffOpt.value.exitCode !== 0) return null;
+      const files = diffOpt.value.stdout.split("\0").filter((entry) => entry.length > 0);
       commits.push({
         sha,
         subject: subject ?? "",

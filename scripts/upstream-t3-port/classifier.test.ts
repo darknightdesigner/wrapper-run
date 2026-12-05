@@ -86,6 +86,18 @@ describe("upstream-t3-port classifier", () => {
     assert.equal(result.touchesProvider, true);
   });
 
+  it("skips Clerk web auth files independently under skip:ui-design-system", () => {
+    for (const filePath of [
+      "apps/web/src/components/auth/SignIn.tsx",
+      "apps/web/src/components/clerk/ClerkProvider.tsx",
+    ]) {
+      const result = classifyPaths([filePath]);
+      assert.equal(result.risk, "skip");
+      assert.equal(result.recommendedAction, "skip");
+      assert.include(result.matchedRules, "skip:ui-design-system");
+    }
+  });
+
   it("skips web UI screens, UI primitives, Clerk web auth, marketing, and mobile changes", () => {
     const result = classifyPaths([
       "apps/web/src/components/ui/dialog.tsx",

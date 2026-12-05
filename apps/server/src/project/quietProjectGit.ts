@@ -267,6 +267,7 @@ export const makeEnsureQuietGitRepository = Effect.gen(function* () {
       .exists(gitignorePath)
       .pipe(Effect.orElseSucceed(() => true));
     let createdGitignore = false;
+    let gitignoreReady = false;
     if (!hasGitignore) {
       createdGitignore = yield* fileSystem
         .writeFileString(gitignorePath, DEFAULT_HEAVY_MEDIA_GITIGNORE)
@@ -274,20 +275,46 @@ export const makeEnsureQuietGitRepository = Effect.gen(function* () {
           Effect.as(true),
           Effect.orElseSucceed(() => false),
         );
+      gitignoreReady = createdGitignore;
     } else {
-      const existingIgnore = yield* fileSystem
-        .readFileString(gitignorePath)
-        .pipe(Effect.orElseSucceed(() => undefined));
-      if (existingIgnore !== undefined && !existingIgnore.includes(DEFAULT_GITIGNORE_MARKER)) {
-        const separator =
-          existingIgnore.length === 0 ? "" : existingIgnore.endsWith("\n") ? "\n" : "\n\n";
-        yield* fileSystem
-          .writeFileString(
-            gitignorePath,
-            `${existingIgnore}${separator}${DEFAULT_HEAVY_MEDIA_GITIGNORE}`,
-          )
+      const isSymlink = yield* fileSystem.readLink(gitignorePath).pipe(
+        Effect.as(true),
+        Effect.orElseSucceed(() => false),
+      );
+      if (isSymlink) {
+        yield* Effect.logWarning(
+          "Quiet git skipped baseline commit because .gitignore is a symbolic link",
+          { workspaceRoot: resolvedRoot },
+        );
+      } else {
+        const existingIgnore = yield* fileSystem
+          .readFileString(gitignorePath)
           .pipe(Effect.orElseSucceed(() => undefined));
+        if (existingIgnore === undefined) {
+          yield* Effect.logWarning("Quiet git failed to read existing .gitignore", {
+            workspaceRoot: resolvedRoot,
+          });
+        } else if (existingIgnore.includes(DEFAULT_GITIGNORE_MARKER)) {
+          gitignoreReady = true;
+        } else {
+          const mergedIgnore =
+            existingIgnore.length === 0
+              ? DEFAULT_HEAVY_MEDIA_GITIGNORE
+              : `${DEFAULT_HEAVY_MEDIA_GITIGNORE}\n${existingIgnore}`;
+          gitignoreReady = yield* fileSystem.writeFileString(gitignorePath, mergedIgnore).pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          );
+        }
       }
+    }
+
+    if (!gitignoreReady) {
+      yield* Effect.logWarning(
+        "Quiet git skipped baseline commit because default .gitignore exclusions could not be applied",
+        { workspaceRoot: resolvedRoot },
+      );
+      return { status: "initialized", createdGitignore, initialCommitCreated: false };
     }
 
     const staged = yield* runGit(

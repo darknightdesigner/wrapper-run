@@ -651,14 +651,17 @@ export const make = Effect.gen(function* () {
             }),
           ),
         ),
+      ).pipe(
+        Effect.ensuring(
+          Effect.suspend(() =>
+            newlyCommitted &&
+            input.initializeGit !== false &&
+            !trackedFolders.some((folder) => folder.discovered === true)
+              ? ensureQuietGitRepository(workspaceRoot).pipe(Effect.asVoid)
+              : Effect.void,
+          ),
+        ),
       );
-      if (
-        newlyCommitted &&
-        input.initializeGit !== false &&
-        !trackedFolders.some((folder) => folder.discovered === true)
-      ) {
-        yield* ensureQuietGitRepository(workspaceRoot);
-      }
       yield* projectEnrichment.invalidate([workspaceRoot]);
       return yield* readCommitted(input.projectId);
     },

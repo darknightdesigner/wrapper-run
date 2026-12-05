@@ -23,10 +23,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
       - name: Setup CI dependencies
         uses: ./.github/actions/setup-ci-deps
         with:
-          install-args: --filter . --filter @t3tools/shared
+          install-args: --filter . --filter @t3tools/scripts...
 
       - name: Configure upstream remote
         run: |

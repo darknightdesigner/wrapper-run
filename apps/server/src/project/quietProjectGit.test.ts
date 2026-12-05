@@ -105,15 +105,19 @@ it.layer(testLayer)("quietProjectGit", (it) => {
   );
 
   it.effect(
-    "preserves an existing .gitignore while appending heavy-media defaults before committing",
+    "prepends heavy-media defaults before existing .gitignore rules so user negations still win",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const ensureQuietGit = yield* makeEnsureQuietGitRepository;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "quiet-git-keep-ignore-" });
-        yield* fs.writeFileString(path.join(dir, ".gitignore"), "my-custom-output/\n");
+        yield* fs.writeFileString(
+          path.join(dir, ".gitignore"),
+          "my-custom-output/\n!keep-clip.mp4\n",
+        );
         yield* fs.writeFileString(path.join(dir, "clip.mp4"), "video-bytes");
+        yield* fs.writeFileString(path.join(dir, "keep-clip.mp4"), "kept-video-bytes");
         yield* fs.writeFileString(path.join(dir, "keep.txt"), "hello\n");
 
         const result = yield* ensureQuietGit(dir);
@@ -123,12 +127,12 @@ it.layer(testLayer)("quietProjectGit", (it) => {
           initialCommitCreated: true,
         });
         const mergedIgnore = yield* fs.readFileString(path.join(dir, ".gitignore"));
-        assert.isTrue(mergedIgnore.startsWith("my-custom-output/\n"));
+        assert.isTrue(mergedIgnore.endsWith("my-custom-output/\n!keep-clip.mp4\n"));
         assert.include(mergedIgnore, "*.mp4");
 
         const tracked = yield* git(dir, ["ls-files"]);
         const trackedFiles = tracked.stdout.trim().split("\n").filter(Boolean).toSorted();
-        assert.deepStrictEqual(trackedFiles, [".gitignore", "keep.txt"]);
+        assert.deepStrictEqual(trackedFiles, [".gitignore", "keep-clip.mp4", "keep.txt"]);
       }),
   );
 
