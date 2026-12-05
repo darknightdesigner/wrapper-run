@@ -16,7 +16,12 @@ import {
   type RefObject,
 } from "react";
 
-import { definedProps, withDataSlot, type UiSdkProps } from "~/components/ui/primitive";
+import {
+  definedProps,
+  withDataSlot,
+  withPopupTriggerAttrs,
+  type UiSdkProps,
+} from "~/components/ui/primitive";
 import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 
@@ -146,6 +151,7 @@ function TooltipTrigger({
   delay: _delay,
   closeDelay: _closeDelay,
   onMouseEnter,
+  render,
   ...props
 }: TooltipTriggerProps) {
   const tracker = useTooltipScrollTracker();
@@ -163,7 +169,12 @@ function TooltipTrigger({
         : onMouseEnter,
   });
 
-  return <TooltipTriggerPrimitive data-slot="tooltip-trigger" {...primitiveProps} />;
+  return (
+    <TooltipTriggerPrimitive
+      render={withPopupTriggerAttrs("tooltip-trigger", render)}
+      {...primitiveProps}
+    />
+  );
 }
 
 function TooltipPopup({

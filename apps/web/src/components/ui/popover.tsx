@@ -27,6 +27,7 @@ import {
   toUiSdkInitialFocus,
   withCompatChangeDetails,
   withDataSlot,
+  withPopupTriggerAttrs,
   type CompatAnchor,
   type CompatChangeDetails,
   type CompatFinalFocus,
@@ -250,6 +251,7 @@ function PopoverTrigger<Payload = unknown>({
   delay: _delay,
   closeDelay: _closeDelay,
   ref,
+  render,
   ...props
 }: PopoverTriggerProps<Payload>) {
   const triggerElRef = use(PopoverTriggerElementContext);
@@ -266,7 +268,7 @@ function PopoverTrigger<Payload = unknown>({
         if (triggerElRef) triggerElRef.current = node;
         assignRef(ref, node);
       }}
-      data-slot="popover-trigger"
+      render={withPopupTriggerAttrs("popover-trigger", render)}
       {...primitiveProps}
     >
       {children}

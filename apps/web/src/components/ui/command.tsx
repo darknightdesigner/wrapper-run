@@ -1,36 +1,64 @@
 import {
+  Command as CommandPrimitive,
+  CommandGroup as CommandGroupPrimitive,
+  CommandGroupLabel as CommandGroupLabelPrimitive,
+  CommandInput as CommandInputPrimitive,
+  CommandItem as CommandItemPrimitive,
+  CommandList as CommandListPrimitive,
+  type CommandQueryChangeReason,
+} from "@ui-sdk/react/command";
+import {
   Dialog as CommandDialogPrimitive,
   DialogBackdrop as CommandDialogBackdropPrimitive,
   DialogContent as CommandDialogContentPrimitive,
   DialogTrigger as CommandDialogTriggerPrimitive,
 } from "@ui-sdk/react/dialog";
 import { SearchIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { createContext, use, useEffect, useLayoutEffect, useRef } from "react";
 import type * as React from "react";
-import { cn } from "~/lib/utils";
-import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
-import {
-  Autocomplete,
-  AutocompleteCollection,
-  AutocompleteGroup,
-  AutocompleteGroupLabel,
-  AutocompleteInput,
-  AutocompleteItem,
-  AutocompleteList,
-  AutocompleteListHeading,
-  AutocompleteListVirtualized,
-} from "~/components/ui/autocomplete";
+
 import { Button } from "~/components/ui/button";
 import { assignRef } from "~/components/ui/dialog";
 import { DIALOG_BACKDROP_CLASS, DIALOG_POPUP_CLASS } from "~/components/ui/dialog-styles";
+import { Input } from "~/components/ui/input";
 import { closeOpenPopups } from "~/components/ui/open-popups";
 import {
   definedProps,
   toUiSdkFinalFocus,
+  withCompatChangeDetails,
   withDataSlot,
+  type CompatChangeDetails,
   type CompatFinalFocus,
   type UiSdkProps,
 } from "~/components/ui/primitive";
+import { ScrollArea } from "~/components/ui/scroll-area";
+import { cn } from "~/lib/utils";
+import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
+
+const CommandCollectionItemsContext = createContext<ReadonlyArray<unknown>>([]);
+
+interface CommandHighlightDetails {
+  index: number;
+  reason: "keyboard" | "pointer" | "none";
+  event?: Event | undefined;
+}
+
+type CommandQueryChangeEventDetails = CompatChangeDetails<CommandQueryChangeReason> & {
+  readonly event: Event;
+};
+
+function commandHighlightReason(reason: string): "keyboard" | "pointer" | "none" {
+  if (reason === "list-navigation") return "keyboard";
+  if (reason === "item-hover") return "pointer";
+  return "none";
+}
+
+function unwrapCommandItem(entry: unknown): string {
+  if (entry !== null && typeof entry === "object" && "value" in entry) {
+    return String((entry as { value: unknown }).value);
+  }
+  return String(entry ?? "");
+}
 
 function CommandDialog({
   disablePointerDismissal,
@@ -76,7 +104,11 @@ function CloseOpenPopups({ triggerRef }: { triggerRef: React.RefObject<HTMLEleme
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- capture the open popup trigger before focus moves or popups close
   useLayoutEffect(() => {
     const byId = (el: Element) => document.getElementById(el.getAttribute("aria-controls") ?? "");
-    const open = [...document.querySelectorAll<HTMLElement>("[data-open][aria-controls], [data-popup-open][aria-controls]")];
+    const open = [
+      ...document.querySelectorAll<HTMLElement>(
+        "[data-open][aria-controls], [data-popup-open][aria-controls]",
+      ),
+    ];
     triggerRef.current = open.find((el) => !el.closest(POPUP) && byId(el)?.closest(POPUP)) ?? null;
   }, [triggerRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- popups opened before the palette would stay drawn above it
@@ -138,7 +170,7 @@ function CommandDialogPopup({
       <CommandDialogBackdrop onPointerDown={onBackdropPointerDown} />
       <CommandDialogContentPrimitive
         // The first tabbable can be an input addon, such as a submenu's Back button.
-        // Skip disabled inputs and Autocomplete's hidden sync input so focus lands on the search input.
+        // Skip disabled inputs so focus lands on the search input.
         initialFocus={() =>
           popupRef.current?.querySelector<HTMLInputElement>(
             'input:not(:disabled):not([aria-hidden="true"])',
@@ -164,73 +196,184 @@ function CommandDialogPopup({
   );
 }
 
+type CommandProps = Omit<
+  UiSdkProps<typeof CommandPrimitive>,
+  "value" | "defaultValue" | "onValueChange" | "autoHighlight" | "items"
+> & {
+  value?: string | undefined;
+  defaultValue?: string | undefined;
+  onValueChange?: ((query: string, details: CommandQueryChangeEventDetails) => void) | undefined;
+  autoHighlight?: boolean | "always" | undefined;
+  keepHighlight?: boolean | undefined;
+  mode?: "list" | "both" | "inline" | "none" | undefined;
+  items?: ReadonlyArray<string> | undefined;
+  virtualized?: boolean | undefined;
+  onItemHighlighted?:
+    | ((value: string | undefined, details: CommandHighlightDetails) => void)
+    | undefined;
+};
+
 function Command({
+  className,
+  value,
+  defaultValue,
+  query,
+  defaultQuery,
+  onValueChange,
+  onQueryChange,
   autoHighlight = "always",
-  keepHighlight = true,
+  keepHighlight: _keepHighlight = true,
+  mode,
+  filter,
+  items,
+  virtualized: _virtualized,
+  onItemHighlighted,
   ...props
-}: React.ComponentProps<typeof Autocomplete>) {
+}: CommandProps) {
+  const resolvedFilter = mode === "none" ? false : filter;
+  const primitiveProps = definedProps({
+    ...props,
+    autoHighlight: Boolean(autoHighlight),
+    defaultQuery: defaultQuery ?? defaultValue,
+    filter: resolvedFilter,
+    items: items ? [...items] : undefined,
+    query: query ?? value,
+  });
+
   return (
-    <Autocomplete
-      autoHighlight={autoHighlight}
-      inline
-      keepHighlight={keepHighlight}
-      open
-      {...props}
+    <CommandPrimitive
+      className={cn("contents", className)}
+      {...primitiveProps}
+      {...(onValueChange || onQueryChange
+        ? {
+            onQueryChange: (nextQuery, details) => {
+              onQueryChange?.(nextQuery, details);
+              if (onValueChange) {
+                const compat = withCompatChangeDetails(details);
+                onValueChange(nextQuery, {
+                  ...compat,
+                  event: details.event ?? ({ target: null } as unknown as Event),
+                });
+              }
+            },
+          }
+        : {})}
+      {...(onItemHighlighted
+        ? {
+            onValueChange: (highlighted, details) => {
+              onItemHighlighted(highlighted === null ? undefined : highlighted, {
+                index: details.index,
+                reason: commandHighlightReason(details.reason),
+                event: details.event,
+              });
+            },
+          }
+        : {})}
     />
   );
 }
+
+type CommandInputProps = Omit<UiSdkProps<typeof CommandInputPrimitive>, "size" | "render"> & {
+  startAddon?: React.ReactNode;
+  size?: "sm" | "default" | "lg" | number | undefined;
+  ref?: React.Ref<HTMLInputElement> | undefined;
+};
 
 function CommandInput({
   className,
   placeholder,
+  startAddon,
+  size = "lg",
+  autoFocus = true,
   ...props
-}: React.ComponentProps<typeof AutocompleteInput>) {
+}: CommandInputProps) {
+  const addon = startAddon ?? <SearchIcon className="translate-x-0.5 text-icon-muted" />;
+
   return (
     <div className="px-[var(--command-shell-inset)] py-1.5 [&_[data-slot=autocomplete-start-addon]]:ps-[calc(var(--command-shell-inset)+0.0625rem)]">
-      <AutocompleteInput
-        autoFocus
-        className={cn(
-          "border-transparent! bg-transparent! shadow-none before:hidden has-focus-visible:ring-0 placeholder:text-placeholder *:data-[slot=autocomplete-input]:ps-9! sm:*:data-[slot=autocomplete-input]:ps-[calc(var(--command-shell-inset)+1.5rem)]!",
-          className,
-        )}
-        placeholder={placeholder}
-        size="lg"
-        startAddon={<SearchIcon className="translate-x-0.5 text-icon-muted" />}
-        {...props}
-      />
+      <div className="relative not-has-[>*.w-full]:w-fit w-full text-foreground has-disabled:opacity-64">
+        <div
+          aria-hidden="true"
+          className="[&_svg]:-mx-0.5 pointer-events-none has-[button]:pointer-events-auto absolute inset-y-0 start-px z-10 flex items-center ps-[calc(--spacing(3)-1px)] opacity-80 has-[+[data-size=sm]]:ps-[calc(--spacing(2.5)-1px)] [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4"
+          data-slot="autocomplete-start-addon"
+        >
+          {addon}
+        </div>
+        <CommandInputPrimitive
+          autoFocus={autoFocus}
+          className={cn(
+            "data-[size=sm]:*:data-[slot=autocomplete-input]:ps-[calc(--spacing(7.5)-1px)] *:data-[slot=autocomplete-input]:ps-[calc(--spacing(8.5)-1px)] sm:data-[size=sm]:*:data-[slot=autocomplete-input]:ps-[calc(--spacing(7)-1px)] sm:*:data-[slot=autocomplete-input]:ps-[calc(--spacing(8)-1px)]",
+            "border-transparent! bg-transparent! shadow-none before:hidden has-focus-visible:ring-0 placeholder:text-placeholder *:data-[slot=autocomplete-input]:ps-9! sm:*:data-[slot=autocomplete-input]:ps-[calc(var(--command-shell-inset)+1.5rem)]!",
+            className,
+          )}
+          placeholder={placeholder}
+          render={<Input data-slot="autocomplete-input" nativeInput size={size} />}
+          {...definedProps(props)}
+        />
+      </div>
     </div>
   );
 }
 
-function CommandList({ className, ...props }: React.ComponentProps<typeof AutocompleteList>) {
+type CommandListChildren<Item = string> =
+  | React.ReactNode
+  | ((item: Item, index: number) => React.ReactNode);
+
+function CommandList<Item = string>({
+  className,
+  scrollAreaClassName,
+  children,
+  render,
+  ...props
+}: Omit<UiSdkProps<typeof CommandListPrimitive>, "children"> & {
+  children?: CommandListChildren<Item>;
+  scrollAreaClassName?: string | undefined;
+}) {
   return (
-    <AutocompleteList
-      className={cn("not-empty:scroll-py-2 not-empty:p-2", className)}
-      data-slot="command-list"
-      {...props}
-    />
+    <ScrollArea
+      className={cn("flex flex-col", scrollAreaClassName)}
+      observeContent
+      scrollbarGutter
+      scrollFade
+    >
+      <CommandListPrimitive
+        className={cn("not-empty:scroll-py-2 not-empty:p-2", className)}
+        render={withDataSlot("command-list", render)}
+        {...definedProps(props)}
+      >
+        {typeof children === "function"
+          ? (state) =>
+              state.items.map((entry, index) => children(unwrapCommandItem(entry) as Item, index))
+          : children}
+      </CommandListPrimitive>
+    </ScrollArea>
   );
 }
 
 function CommandListVirtualized({
   className,
+  render,
   ...props
-}: React.ComponentProps<typeof AutocompleteListVirtualized>) {
+}: UiSdkProps<typeof CommandListPrimitive>) {
   return (
-    <AutocompleteListVirtualized
-      className={cn("flex max-h-[inherit] min-h-0 flex-col", className)}
-      data-slot="command-list"
-      {...props}
+    <CommandListPrimitive
+      className={cn("flex max-h-[inherit] min-h-0 size-full min-w-0 flex-col", className)}
+      render={withDataSlot("command-list", render)}
+      {...definedProps(props)}
     />
   );
 }
 
-function CommandListHeading({
-  className,
-  ...props
-}: React.ComponentProps<typeof AutocompleteListHeading>) {
+const GROUP_LABEL_CLASS_NAME = "px-2 py-1.5 font-medium text-muted-foreground text-xs";
+
+function CommandListHeading({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <AutocompleteListHeading className={className} data-slot="command-group-label" {...props} />
+    <div
+      className={cn(GROUP_LABEL_CLASS_NAME, className)}
+      data-slot="command-group-label"
+      role="presentation"
+      {...props}
+    />
   );
 }
 
@@ -246,41 +389,85 @@ function CommandPanel({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function CommandGroup({ className, ...props }: React.ComponentProps<typeof AutocompleteGroup>) {
-  return <AutocompleteGroup className={className} data-slot="command-group" {...props} />;
+function CommandGroup<Item = unknown>({
+  className,
+  items,
+  render,
+  children,
+  ...props
+}: UiSdkProps<typeof CommandGroupPrimitive> & {
+  items?: ReadonlyArray<Item> | undefined;
+}) {
+  return (
+    <CommandCollectionItemsContext value={items ?? []}>
+      <CommandGroupPrimitive
+        className={cn("[[role=group]+&]:mt-1.5", className)}
+        render={withDataSlot("command-group", render)}
+        {...definedProps(props)}
+      >
+        {children}
+      </CommandGroupPrimitive>
+    </CommandCollectionItemsContext>
+  );
 }
 
 function CommandGroupLabel({
   className,
+  render,
   ...props
-}: React.ComponentProps<typeof AutocompleteGroupLabel>) {
+}: UiSdkProps<typeof CommandGroupLabelPrimitive>) {
   return (
-    <AutocompleteGroupLabel className={className} data-slot="command-group-label" {...props} />
+    <CommandGroupLabelPrimitive
+      className={cn(GROUP_LABEL_CLASS_NAME, className)}
+      render={withDataSlot("command-group-label", render)}
+      {...definedProps(props)}
+    />
   );
 }
 
-function CommandCollection({ ...props }: React.ComponentProps<typeof AutocompleteCollection>) {
-  return <AutocompleteCollection data-slot="command-collection" {...props} />;
+function CommandCollection<Item = any>({
+  children,
+}: {
+  children: (item: Item, index: number) => React.ReactNode;
+}) {
+  const items = use(CommandCollectionItemsContext);
+  return <>{items.map((item, index) => children(item as Item, index))}</>;
 }
 
 // Pass active to override primitive hover/keyboard highlights when the palette tracks its own row.
 function CommandItem({
   className,
   active,
+  disabled,
+  onClick,
+  onSelect,
+  render,
   ...props
-}: React.ComponentProps<typeof AutocompleteItem> & { active?: boolean }) {
+}: UiSdkProps<typeof CommandItemPrimitive> & { active?: boolean | undefined }) {
+  const primitiveProps = definedProps({
+    ...props,
+    disabled,
+  });
+
   return (
-    <AutocompleteItem
+    <CommandItemPrimitive
       className={cn(
-        "rounded-lg py-1.5 data-selected:bg-foreground/[0.06] data-highlighted:bg-foreground/[0.09] data-highlighted:text-foreground [&[data-highlighted][data-selected]]:bg-foreground/[0.09] [&[data-highlighted][data-selected]]:text-foreground",
+        "flex min-h-8 cursor-default select-none items-center gap-2 rounded-lg px-2 py-1.5 text-base outline-none hover:bg-accent data-disabled:pointer-events-none data-selected:bg-foreground/[0.06] data-selected:text-foreground data-highlighted:bg-foreground/[0.09] data-highlighted:text-foreground [&[data-highlighted][data-selected]]:bg-foreground/[0.09] [&[data-highlighted][data-selected]]:text-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='text-'])]:text-muted-foreground",
         active !== undefined &&
           "cursor-pointer hover:bg-transparent hover:text-inherit data-highlighted:bg-transparent data-highlighted:text-inherit data-selected:bg-transparent data-selected:text-inherit [&[data-highlighted][data-selected]]:bg-transparent [&[data-highlighted][data-selected]]:text-inherit",
         active && "bg-accent! text-accent-foreground!",
         className,
       )}
       data-active={active || undefined}
-      data-slot="command-item"
-      {...props}
+      onClick={disabled ? undefined : onClick}
+      onSelect={(event) => {
+        onSelect?.(event);
+        if (onClick && event.type !== "click" && !disabled) {
+          onClick(event as unknown as React.MouseEvent<HTMLDivElement>);
+        }
+      }}
+      render={withDataSlot("command-item", render)}
+      {...primitiveProps}
     />
   );
 }
@@ -302,7 +489,7 @@ function CommandFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "relative flex items-center justify-between gap-2 rounded-b-[calc(var(--radius-2xl)-1px)] border-t border-foreground/[0.07] bg-foreground/[0.025] px-[var(--command-content-inset)] py-2.5 font-medium text-sm text-muted-foreground [&_[data-slot=kbd-group]]:font-sans [&_[data-slot=kbd]]:bg-foreground/[0.08] [&_[data-slot=kbd]]:text-foreground [&_[data-slot=kbd]]:ring-0",
+        "flex items-center justify-between gap-2 rounded-b-[calc(var(--radius-2xl)-1px)] border-t border-border/70 px-4 py-2.5 text-muted-foreground text-xs",
         className,
       )}
       data-slot="command-footer"
@@ -314,13 +501,16 @@ function CommandFooter({ className, ...props }: React.ComponentProps<"div">) {
 function CommandFooterAction({
   className,
   ...props
-}: Omit<React.ComponentProps<typeof Button>, "size" | "variant">) {
+}: Omit<React.ComponentProps<typeof Button>, "variant" | "size">) {
   return (
     <Button
-      {...props}
-      variant="ghost-muted"
+      className={cn(
+        "h-auto min-h-0 gap-1.5 rounded-sm px-1.5 py-0.5 text-xs font-normal text-muted-foreground hover:text-foreground",
+        className,
+      )}
       size="xs"
-      className={cn("h-auto px-2 text-xs hover:bg-transparent", className)}
+      variant="ghost"
+      {...props}
     />
   );
 }

@@ -120,6 +120,7 @@ const browserTestProject = {
       "@ui-sdk/react/checkbox",
       "@ui-sdk/react/collapsible",
       "@ui-sdk/react/combobox",
+      "@ui-sdk/react/command",
       "@ui-sdk/react/dialog",
       "@ui-sdk/react/hover-card",
       "@ui-sdk/react/input",

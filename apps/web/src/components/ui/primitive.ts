@@ -62,17 +62,42 @@ function withDataSlot<State = unknown>(
     renderElement(tag, { ...props, "data-slot": slot }, render, state);
 }
 
+function withPopupTriggerAttrs<State extends { open: boolean }>(
+  slot: string,
+  render?: RenderProp<State>,
+  tag: keyof React.JSX.IntrinsicElements = "button",
+): RenderProp<State> {
+  return (props, state) =>
+    renderElement(
+      tag,
+      { ...props, "data-slot": slot, "data-popup-open": state.open ? "" : undefined },
+      render,
+      state,
+    );
+}
+
 type CompatAnchor =
   | string
   | Anchor
   | Element
   | React.RefObject<Element | null>
+  | (() => Anchor | Element | null | undefined)
   | null
   | undefined;
 
 function toUiSdkAnchor(anchor: CompatAnchor): string | Anchor | null | undefined {
   if (anchor === undefined || anchor === null || typeof anchor === "string") {
     return anchor;
+  }
+  if (typeof anchor === "function") {
+    return {
+      getBoundingClientRect: () => {
+        const resolved = anchor();
+        if (!resolved) return new DOMRect(0, 0, 0, 0);
+        if ("getBoundingClientRect" in resolved) return resolved.getBoundingClientRect();
+        return new DOMRect(resolved.x, resolved.y, 0, 0);
+      },
+    };
   }
   if (typeof anchor === "object" && "current" in anchor) {
     return {
@@ -141,18 +166,25 @@ function toUiSdkFinalFocus(
   };
 }
 
-type CompatChangeDetails<Reason extends string> = ChangeDetails<Reason> & {
+type CompatChangeDetails<Reason extends string> = Omit<ChangeDetails<Reason>, "event"> & {
+  readonly event: Event;
   readonly isCanceled: boolean;
   readonly allowPropagation: () => void;
 };
 
+const EMPTY_COMPAT_EVENT = { type: "" } as Event;
+
 function withCompatChangeDetails<Reason extends string>(
   details: ChangeDetails<Reason>,
 ): CompatChangeDetails<Reason> {
-  return Object.defineProperty({ ...details, allowPropagation: () => {} }, "isCanceled", {
-    enumerable: true,
-    get: () => details.canceled,
-  }) as CompatChangeDetails<Reason>;
+  return Object.defineProperty(
+    { ...details, event: details.event ?? EMPTY_COMPAT_EVENT, allowPropagation: () => {} },
+    "isCanceled",
+    {
+      enumerable: true,
+      get: () => details.canceled,
+    },
+  ) as unknown as CompatChangeDetails<Reason>;
 }
 
 export {
@@ -164,6 +196,7 @@ export {
   toUiSdkInitialFocus,
   withCompatChangeDetails,
   withDataSlot,
+  withPopupTriggerAttrs,
   type AllowUndefinedOptional,
   type CompatAnchor,
   type CompatChangeDetails,

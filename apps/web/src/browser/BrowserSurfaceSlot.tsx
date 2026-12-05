@@ -31,7 +31,11 @@ export function BrowserSurfaceSlot(props: {
   } = props;
   const presentationRef = useRef({ visible, cornerRadius, zIndex });
   const updateRef = useRef<(() => void) | null>(null);
-  const [lifted, setLifted] = useState<{ zIndex: number; container: Element } | null>(null);
+  const [lifted, setLifted] = useState<{
+    zIndex: number;
+    container: Element;
+    relativeToContainer: boolean;
+  } | null>(null);
   const liftedRect = useBrowserSurfaceStore((state) =>
     lifted === null ? null : (state.byTabId[tabId]?.rect ?? null),
   );
@@ -41,10 +45,14 @@ export function BrowserSurfaceSlot(props: {
     let lease = acquireBrowserSurface(tabId, fitSourceContent);
     // The webview lives in a fixed layer outside the slot, so a sheet's stacking context would cover
     // it. Lift it above the sheet, and its overlays with it, since they cannot leave the sheet's context.
-    const sheet = element.closest('[data-slot="sheet-viewport"]');
+    const sheet = element.closest('[data-slot="sheet-viewport"], [data-slot="sheet-popup"]');
     const minZIndex = sheet ? Number(getComputedStyle(sheet).zIndex) + 1 || 0 : 0;
-    if (sheet?.parentElement && minZIndex > 0) {
-      setLifted({ zIndex: minZIndex, container: sheet.parentElement });
+    if (sheet && minZIndex > 0) {
+      const inSheetPopup = sheet.getAttribute("data-slot") === "sheet-popup";
+      const container = inSheetPopup ? sheet : sheet.parentElement;
+      if (container) {
+        setLifted({ zIndex: minZIndex, container, relativeToContainer: inSheetPopup });
+      }
     }
     const update = () => {
       const rect = element.getBoundingClientRect();
@@ -123,22 +131,32 @@ export function BrowserSurfaceSlot(props: {
         ? children
         : liftedRect && visible
           ? createPortal(
-              // In the sheet's portal and marked as a nested portal, so the dialog keeps treating
+              // In the sheet's top-layer container (or portal), so the dialog keeps treating
               // it as its own content for focus, outside presses and aria-hidden.
-              <div
-                className="pointer-events-none fixed overflow-hidden"
-                style={{
-                  left: liftedRect.x,
-                  top: liftedRect.y,
-                  width: liftedRect.width,
-                  height: liftedRect.height,
-                  zIndex: Math.max(zIndex, lifted.zIndex) + 1,
-                }}
-                data-browser-surface-overlay={tabId}
-                data-base-ui-portal=""
-              >
-                {children}
-              </div>,
+              (() => {
+                const containerRect = lifted.relativeToContainer
+                  ? lifted.container.getBoundingClientRect()
+                  : null;
+                return (
+                  <div
+                    className={
+                      lifted.relativeToContainer
+                        ? "pointer-events-none absolute overflow-hidden"
+                        : "pointer-events-none fixed overflow-hidden"
+                    }
+                    style={{
+                      left: liftedRect.x - (containerRect?.left ?? 0),
+                      top: liftedRect.y - (containerRect?.top ?? 0),
+                      width: liftedRect.width,
+                      height: liftedRect.height,
+                      zIndex: Math.max(zIndex, lifted.zIndex) + 1,
+                    }}
+                    data-browser-surface-overlay={tabId}
+                  >
+                    {children}
+                  </div>
+                );
+              })(),
               lifted.container,
             )
           : null}

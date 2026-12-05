@@ -1,6 +1,7 @@
 @layer ui-sdk {
   :where(
       [data-slot$="-popup"][popover],
+      [data-slot$="-content"][popover],
       [data-slot="command-dialog-popup"][popover],
       [data-slot$="-backdrop"][popover]
     ) {

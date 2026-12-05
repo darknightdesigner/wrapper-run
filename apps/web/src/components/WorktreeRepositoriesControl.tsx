@@ -1,4 +1,3 @@
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import {
   resolveWorktreeRepositorySelection,
   type WorktreeRepositoryChoice,
@@ -7,7 +6,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { trimAsciiWhitespace } from "@t3tools/contracts";
 import { FolderGitIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
-import { Fragment, memo, useEffect, useEffectEvent, useState } from "react";
+import { memo, useEffect, useEffectEvent, useState } from "react";
 
 import { type ComposerThreadTarget, useComposerDraftStore } from "../composerDraftStore";
 import { useWorktreeRepositoryChoices } from "../hooks/useWorktreeRepositoryChoices";
@@ -89,10 +88,8 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
       ? choices
       : choices.filter((choice) => matchesFilter(choice, normalizedFilter));
   const filterable = choices.length > FILTER_ABOVE_CHOICES;
-  // Base UI focuses a Menu.List on click open; keep small menus without a filter as they were.
-  const Items = filterable ? MenuPrimitive.List : Fragment;
 
-  const menu = (
+  return (
     <Menu onOpenChange={(open) => (open ? refresh() : setFilter(""))}>
       <MenuTrigger
         render={<ComposerControl size="xs" />}
@@ -110,15 +107,13 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
         {filterable ? (
           <MenuSearchInput
             autoFocus
-            render={<MenuPrimitive.Input />}
             value={filter}
             onChange={(event) => setFilter(event.currentTarget.value)}
             placeholder={gt`Filter repositories`}
             aria-label={gt`Filter repositories`}
           />
         ) : null}
-        <Items>
-          <MenuGroup>
+        <MenuGroup>
             <MenuGroupLabel>
               {selection.needsChoice
                 ? gt`Choose the repositories this thread works on`
@@ -193,13 +188,7 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
           >
             <T>Select none</T>
           </MenuItem>
-        </Items>
       </MenuPopup>
     </Menu>
-  );
-  return filterable ? (
-    <MenuPrimitive.FilterProvider filter={null}>{menu}</MenuPrimitive.FilterProvider>
-  ) : (
-    menu
   );
 });
