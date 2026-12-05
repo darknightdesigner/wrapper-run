@@ -1,0 +1,304 @@
+import * as Electron from "electron";
+import { toRendererAuthPayload } from "@workos/authkit-electron";
+import {
+  IPC_CHANNELS,
+  broadcastAuthChange,
+  broadcastAuthError,
+  createCeremony,
+  createPublicWorkOS,
+  createSessionManager,
+  parseCallback,
+  registerIpcHandlers,
+  toAuthKitConfig,
+  type BrowserWindowsLike,
+  type IpcMainLike,
+  type SafeStorageLike,
+  type SessionManager,
+  type ShellLike,
+} from "@workos/authkit-electron/internals";
+import { AuthKitCore, AuthOperations, sessionEncryption } from "@workos/authkit-session";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+
+import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import { createDesktopWorkosStorage } from "./DesktopWorkosStorage.ts";
+
+declare const __WRAPPER_BUILD_WORKOS_CLIENT_ID__: string | undefined;
+
+export const WORKOS_CALLBACK_HOST = "auth";
+export const WORKOS_CALLBACK_PATH = "/callback";
+
+export function getWorkosRedirectUri(isDevelopment: boolean): string {
+  return `${ElectronProtocol.getDesktopScheme(isDevelopment)}://${WORKOS_CALLBACK_HOST}${WORKOS_CALLBACK_PATH}`;
+}
+
+export function isWorkosCallbackUrl(url: string, isDevelopment: boolean): boolean {
+  try {
+    const parsed = new URL(url);
+    const expectedProtocol = `${ElectronProtocol.getDesktopScheme(isDevelopment)}:`;
+    return (
+      parsed.protocol === expectedProtocol &&
+      parsed.host === WORKOS_CALLBACK_HOST &&
+      parsed.pathname === WORKOS_CALLBACK_PATH
+    );
+  } catch {
+    return false;
+  }
+}
+
+function readCallbackErrorDescription(url: string): string | undefined {
+  try {
+    return new URL(url).searchParams.get("error_description") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function resolveWorkosClientId(
+  env: Readonly<Record<string, string | undefined>>,
+  buildClientId: string | undefined = typeof __WRAPPER_BUILD_WORKOS_CLIENT_ID__ === "undefined"
+    ? undefined
+    : __WRAPPER_BUILD_WORKOS_CLIENT_ID__,
+): string | undefined {
+  const candidates = [
+    env.WRAPPER_WORKOS_CLIENT_ID,
+    env.VITE_WORKOS_CLIENT_ID,
+    env.WORKOS_CLIENT_ID,
+    buildClientId,
+  ];
+  for (const candidate of candidates) {
+    const trimmed = candidate?.trim();
+    if (trimmed) {
+      return trimmed;
+    }
+  }
+  return undefined;
+}
+
+export class DesktopWorkosAuthInitializationError extends Schema.TaggedError<DesktopWorkosAuthInitializationError>()(
+  "DesktopWorkosAuthInitializationError",
+  {
+    stateDir: Schema.String,
+    isDevelopment: Schema.Boolean,
+    cause: Schema.Defect(),
+  },
+) {
+  override get message(): string {
+    return `Failed to initialize WorkOS desktop auth for state directory "${this.stateDir}" (development: ${this.isDevelopment}).`;
+  }
+}
+
+class DesktopWorkosCallbackError extends Schema.TaggedError<DesktopWorkosCallbackError>()(
+  "DesktopWorkosCallbackError",
+  {
+    code: Schema.String,
+    detail: Schema.String,
+  },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+export class DesktopWorkosAuth extends Context.Service<
+  DesktopWorkosAuth,
+  {
+    readonly isConfigured: boolean;
+    readonly handleCallbackUrl: (url: string) => Effect.Effect<boolean>;
+  }
+>()("@t3tools/desktop/app/DesktopWorkosAuth") {}
+
+export interface DesktopWorkosAuthRuntimeDeps {
+  readonly ipcMain?: IpcMainLike;
+  readonly browserWindow?: BrowserWindowsLike;
+  readonly safeStorage?: SafeStorageLike;
+  readonly shell?: ShellLike;
+  readonly buildClientId?: string;
+}
+
+function registerUnconfiguredIpcHandlers(ipcMain: IpcMainLike): () => void {
+  const notConfigured = {
+    ok: false as const,
+    error: {
+      code: "NOT_CONFIGURED",
+      message: "WorkOS sign-in is not configured in this build.",
+    },
+  };
+  ipcMain.handle(IPC_CHANNELS.getUser, async () => ({ ok: true as const, data: { user: null } }));
+  ipcMain.handle(IPC_CHANNELS.getAccessToken, async () => ({ ok: true as const, data: null }));
+  ipcMain.handle(IPC_CHANNELS.signIn, async () => notConfigured);
+  ipcMain.handle(IPC_CHANNELS.signOut, async () => notConfigured);
+  ipcMain.handle(IPC_CHANNELS.switchToOrganization, async () => notConfigured);
+
+  return () => {
+    ipcMain.removeHandler(IPC_CHANNELS.getUser);
+    ipcMain.removeHandler(IPC_CHANNELS.getAccessToken);
+    ipcMain.removeHandler(IPC_CHANNELS.signIn);
+    ipcMain.removeHandler(IPC_CHANNELS.signOut);
+    ipcMain.removeHandler(IPC_CHANNELS.switchToOrganization);
+  };
+}
+
+function createCallbackHandler(input: {
+  readonly isDevelopment: boolean;
+  readonly sessionManager: SessionManager;
+  readonly broadcast: (payload: ReturnType<typeof toRendererAuthPayload>) => void;
+  readonly broadcastError: (error: { code: string; message: string }) => void;
+}): (url: string) => Effect.Effect<boolean> {
+  return Effect.fn("desktop.workosAuth.handleCallbackUrl")(function* (url: string) {
+    if (!isWorkosCallbackUrl(url, input.isDevelopment)) {
+      return false;
+    }
+
+    const parsed = parseCallback(url);
+    const errorDescription = readCallbackErrorDescription(url);
+
+    if (parsed.error) {
+      yield* Effect.logWarning("WorkOS OAuth callback returned an error", {
+        error: parsed.error,
+        ...(errorDescription ? { description: errorDescription } : {}),
+      });
+      input.broadcastError({
+        code: parsed.error,
+        message: errorDescription ?? parsed.error,
+      });
+      return true;
+    }
+
+    if (!parsed.code) {
+      return true;
+    }
+
+    const code = parsed.code;
+    yield* Effect.tryPromise({
+      try: () => input.sessionManager.completeCallback(code, parsed.state),
+      catch: (error) =>
+        new DesktopWorkosCallbackError({
+          code: error instanceof Error ? error.name : "CallbackError",
+          detail: error instanceof Error ? error.message : String(error),
+        }),
+    }).pipe(
+      Effect.tap((auth) =>
+        Effect.sync(() => {
+          input.broadcast(toRendererAuthPayload(auth));
+        }),
+      ),
+      Effect.catch((error) =>
+        Effect.gen(function* () {
+          yield* Effect.logWarning("WorkOS OAuth callback completion failed", {
+            code: error.code,
+            message: error.detail,
+          });
+          input.broadcastError({ code: error.code, message: error.detail });
+        }),
+      ),
+    );
+
+    return true;
+  });
+}
+
+/** @public */
+export const make = Effect.fn("desktop.workosAuth.make")(function* (
+  deps: DesktopWorkosAuthRuntimeDeps = {},
+) {
+  const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  const env = yield* HostProcess.Environment;
+  const path = yield* Path.Path;
+  const context = yield* Effect.context<never>();
+  const runPromise = Effect.runPromiseWith(context);
+  const ipcMain: IpcMainLike = deps.ipcMain ?? Electron.ipcMain;
+  const browserWindow: BrowserWindowsLike = deps.browserWindow ?? Electron.BrowserWindow;
+  const safeStorage: SafeStorageLike = deps.safeStorage ?? Electron.safeStorage;
+  const shell: ShellLike = deps.shell ?? Electron.shell;
+
+  const clientId = resolveWorkosClientId(env, deps.buildClientId);
+  if (!clientId) {
+    yield* Effect.acquireRelease(
+      Effect.sync(() => registerUnconfiguredIpcHandlers(ipcMain)),
+      (cleanup) => Effect.sync(cleanup),
+    );
+    return DesktopWorkosAuth.of({
+      isConfigured: false,
+      handleCallbackUrl: Effect.fn("desktop.workosAuth.unconfiguredCallback")(() =>
+        Effect.succeed(false),
+      ),
+    });
+  }
+
+  const redirectUri = getWorkosRedirectUri(environment.isDevelopment);
+  const tokenDirectory = path.resolve(environment.stateDir, "workos");
+
+  const { handleCallbackUrl } = yield* Effect.acquireRelease(
+    Effect.try({
+      try: () => {
+        const storage = createDesktopWorkosStorage({
+          tokenDirectory,
+          safeStorage,
+        });
+        const config = { clientId, redirectUri, storage };
+        const authKitConfig = toAuthKitConfig(config, () => storage.getOrCreateCookiePassword());
+        const client = createPublicWorkOS(clientId);
+        const core = new AuthKitCore(authKitConfig, client, sessionEncryption);
+        const operations = new AuthOperations(core, client, authKitConfig, sessionEncryption);
+        const ceremony = createCeremony(config, { shell });
+        const manager = createSessionManager({
+          core,
+          operations,
+          storage,
+          client,
+          clientId,
+          ceremony,
+        });
+        const emitAuthChange = (payload: ReturnType<typeof toRendererAuthPayload>) =>
+          broadcastAuthChange(payload, { browserWindow });
+        const emitAuthError = (error: { code: string; message: string }) =>
+          broadcastAuthError(error, { browserWindow });
+        const removeIpcHandlers = registerIpcHandlers(manager, {
+          ipcMain,
+          broadcast: emitAuthChange,
+          broadcastError: emitAuthError,
+        });
+        const handleCallback = createCallbackHandler({
+          isDevelopment: environment.isDevelopment,
+          sessionManager: manager,
+          broadcast: emitAuthChange,
+          broadcastError: emitAuthError,
+        });
+        const removeCeremonyCallback = ceremony.onCallback((callbackUrl) => {
+          void runPromise(handleCallback(callbackUrl).pipe(Effect.catchCause(() => Effect.void)));
+        });
+
+        return {
+          handleCallbackUrl: handleCallback,
+          cleanup: () => {
+            removeIpcHandlers();
+            removeCeremonyCallback();
+          },
+        };
+      },
+      catch: (cause) =>
+        new DesktopWorkosAuthInitializationError({
+          stateDir: environment.stateDir,
+          isDevelopment: environment.isDevelopment,
+          cause,
+        }),
+    }),
+    (runtime) => Effect.sync(() => runtime.cleanup()),
+  );
+
+  return DesktopWorkosAuth.of({
+    isConfigured: true,
+    handleCallbackUrl,
+  });
+});
+
+export const layer = Layer.effect(DesktopWorkosAuth, make());
+
+export const layerWithDeps = (deps: DesktopWorkosAuthRuntimeDeps) =>
+  Layer.effect(DesktopWorkosAuth, make(deps));

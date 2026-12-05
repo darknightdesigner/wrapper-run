@@ -1,0 +1,107 @@
+import * as NodePathLayer from "@effect/platform-node/NodePath";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { assert, describe, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
+
+vi.mock("electron", () => ({
+  app: {},
+  BrowserWindow: { getAllWindows: () => [] },
+  ipcMain: { handle: () => {}, removeHandler: () => {} },
+  safeStorage: { isEncryptionAvailable: () => false },
+  shell: { openExternal: async () => {} },
+}));
+
+import { IPC_CHANNELS, type IpcMainLike } from "@workos/authkit-electron/internals";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopWorkosAuth from "./DesktopWorkosAuth.ts";
+
+function makeFakeIpcMain() {
+  const handlers = new Map<string, (...args: unknown[]) => unknown>();
+  const ipcMain: IpcMainLike = {
+    handle: (channel, listener) => {
+      handlers.set(channel, listener);
+    },
+    removeHandler: (channel) => {
+      handlers.delete(channel);
+    },
+  };
+  return { ipcMain, handlers };
+}
+
+describe("DesktopWorkosAuth", () => {
+  it("matches only Wrapper auth callback URLs for the matching environment", () => {
+    assert.isTrue(
+      DesktopWorkosAuth.isWorkosCallbackUrl(
+        "wrapper://auth/callback?code=abc&state=xyz",
+        false,
+      ),
+    );
+    assert.isTrue(
+      DesktopWorkosAuth.isWorkosCallbackUrl(
+        "wrapper-dev://auth/callback?code=abc&state=xyz",
+        true,
+      ),
+    );
+    assert.isFalse(
+      DesktopWorkosAuth.isWorkosCallbackUrl("wrapper-dev://auth/callback?code=abc", false),
+    );
+    assert.isFalse(DesktopWorkosAuth.isWorkosCallbackUrl("wrapper://app/settings", false));
+    assert.isFalse(DesktopWorkosAuth.isWorkosCallbackUrl("wrapper://pair?token=1", false));
+    assert.isFalse(DesktopWorkosAuth.isWorkosCallbackUrl("not-a-url", true));
+  });
+
+  it("resolves client ID from env before build fallback", () => {
+    assert.equal(
+      DesktopWorkosAuth.resolveWorkosClientId(
+        { VITE_WORKOS_CLIENT_ID: "client_env" },
+        "client_build",
+      ),
+      "client_env",
+    );
+    assert.equal(DesktopWorkosAuth.resolveWorkosClientId({}, "client_build"), "client_build");
+    assert.isUndefined(DesktopWorkosAuth.resolveWorkosClientId({}, "   "));
+  });
+
+  it.effect("registers safe unconfigured IPC handlers when no WorkOS client ID is set", () =>
+    Effect.gen(function* () {
+      const { ipcMain, handlers } = makeFakeIpcMain();
+      const environment = DesktopEnvironment.DesktopEnvironment.of({
+        stateDir: "/tmp/wrapper-test-unconfigured",
+        isDevelopment: true,
+        platform: "darwin",
+      } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
+
+      const layer = DesktopWorkosAuth.layerWithDeps({
+        ipcMain,
+        buildClientId: "",
+      }).pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            NodePathLayer.layerPosix,
+            Layer.succeed(DesktopEnvironment.DesktopEnvironment, environment),
+          ),
+        ),
+      );
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const auth = yield* DesktopWorkosAuth.DesktopWorkosAuth;
+          assert.isFalse(auth.isConfigured);
+          assert.isFalse(yield* auth.handleCallbackUrl("wrapper-dev://auth/callback?code=1"));
+
+          const getUser = handlers.get(IPC_CHANNELS.getUser);
+          assert.isDefined(getUser);
+          assert.deepEqual(yield* Effect.promise(async () => getUser!()), {
+            ok: true,
+            data: { user: null },
+          });
+        }).pipe(Effect.provide(layer)),
+      ).pipe(Effect.provideService(HostProcess.Environment, {}));
+
+      assert.equal(handlers.size, 0);
+    }),
+  );
+});
