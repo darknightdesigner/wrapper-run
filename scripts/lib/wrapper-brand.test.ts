@@ -91,3 +91,12 @@ it("renames the product in every translation without losing an entry", () => {
     }
   }
 });
+
+// Shipped triage prompts fetch this playbook and follow it when it differs from their own copy.
+it("keeps the triage playbook the app fetches off T3's repository", () => {
+  const playbook = NodeFS.readFileSync(
+    NodePath.join(REPO_ROOT, ".github/triage/PLAYBOOK.md"),
+    "utf8",
+  );
+  expect(playbook).not.toMatch(/pingdotgg/);
+});
