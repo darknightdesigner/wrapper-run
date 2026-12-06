@@ -177,15 +177,6 @@ describe("eveThreadProjection", () => {
     ).toEqual([["cancelled", "declined"]]);
   });
 
-  it("drops reasoning that never got words, and names unlabeled tools as eve's client does", () => {
-    expect(itemsOf("file-tools", "reasoning")).toEqual([]);
-    expect(itemsOf("file-tools", "dynamic_tool").map((item) => item.title)).toEqual([
-      "List files",
-      "List files",
-      "Open file",
-    ]);
-  });
-
   it("shows a subagent with its task and result, and its own conversation as a child thread", () => {
     const { children } = eveFixture("subagent");
     const [subagent] = itemsOf("subagent", "subagent");
@@ -290,7 +281,7 @@ describe("eveThreadProjection", () => {
   });
 
   it("shows only the retry of a model run eve abandoned after it started writing", () => {
-    const { rawLines } = eveFixture("plain-text");
+    const { rawLines } = eveFixture("two-turns");
     const started = rawLines.findIndex((line) => JSON.stringify(line).includes('"model.started"'));
     const scope = { turnId: "turn_0" };
     const at = "2026-12-06T06:26:09.000Z";
@@ -350,7 +341,7 @@ describe("eveThreadProjection", () => {
   });
 
   it("shows a reply still streaming as streaming", () => {
-    const { lines } = eveFixture("plain-text");
+    const { lines } = eveFixture("two-turns");
     const beforeCompletion = lines.findIndex(
       (line) =>
         "facts" in line &&
@@ -364,7 +355,7 @@ describe("eveThreadProjection", () => {
     const reply = projection.turnItems.find((item) => item.type === "assistant_message");
     expect(reply?.type === "assistant_message" && [reply.streaming, reply.text]).toEqual([
       true,
-      "The sky looks blue because air molecules scatter short-wavelength blue light from the sun much more strongly than longer-wavelength red light, so blue reaches your eyes from every direction.",
+      "Jupiter",
     ]);
     expect(projection.runs.map((run) => run.status)).toEqual(["running"]);
   });

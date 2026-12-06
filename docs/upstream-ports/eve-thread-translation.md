@@ -1,12 +1,12 @@
 # eve conversations in T3's thread screens
 
 Can T3's thread screens draw a conversation from eve, the cloud agent, without making the cloud
-pretend to be a T3 server? Yes, mostly. All 13 recorded eve conversations draw through T3's real
+pretend to be a T3 server? Yes, mostly. All 11 recorded eve conversations draw through T3's real
 read-only timeline (`ReadOnlyThreadTimeline`, the one the guest page and linked threads use), with
 no change to any T3 file. What is left are display gaps, listed below.
 
 The code is fork-only and lives in [`apps/web/src/eve/`](../../apps/web/src/eve). Its fixtures are
-trimmed to the events the translator reads, except `plain-text`, which stays as recorded.
+trimmed to the events the translator reads, except `two-turns`, which stays as recorded.
 
 ## What the translation reads
 
@@ -162,6 +162,6 @@ source is named in each row.
 
 The recorder lives with the fixtures outside this repo (`eve-fixtures/scripts/`, see its README).
 Re-record, copy the files into `fixtures/`, trim them as the current ones are (wire files lose the
-event types the translator skips and the recording metadata, except `plain-text`; client files keep
+event types the translator skips and the recording metadata, except `two-turns`; client files keep
 only the session id and message parts), and run the two test files. A failing "every fact is
 known" test names the new eve facts to map; a failing decode names a field eve changed.

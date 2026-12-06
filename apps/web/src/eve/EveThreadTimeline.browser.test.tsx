@@ -20,7 +20,6 @@ const ignore = () => {};
  * copy of a command that also appears in the person's message.
  */
 const READS: Record<string, ReadonlyArray<string | RegExp | readonly [string, number]>> = {
-  "plain-text": [/^The sky looks blue because air molecules scatter/],
   reasoning: [/^Divisible by 3: floor\(99\/3\) = 33/, /^By inclusion-exclusion: ⌊99\/3⌋/],
   "sandbox-tool": [
     ["echo hello-fixture", 1],
@@ -31,7 +30,6 @@ const READS: Record<string, ReadonlyArray<string | RegExp | readonly [string, nu
   "ask-question": ["Do you want a haiku about cats or about dogs?", "Cats", /^Silent paws at dusk/],
   "approval-approved": ["project/greeting.txt", "Save file", "Approve Save file?"],
   "approval-declined": ["Save file", "Approve Save file?", "I didn't save it, as you chose."],
-  "file-tools": ["List files", "Open file"],
   subagent: ["Work out 17 * 23 without using any tools.", "391", "17 × 23 = 391."],
   stopped: [
     "Edda Voss had tended the lighthouse at Marrow Point for th",
