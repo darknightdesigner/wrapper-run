@@ -20,10 +20,11 @@ const BRAND: ReadonlyArray<readonly [RegExp, string]> = [
 // Only GT's own notes match: a `context` key of `gt({ … })` or `msg({ … })`, or prop of `<T …>`.
 const TRANSLATOR_NOTE =
   /(?:\b(?:gt|msg)\(\s*\{[^{}]*?\bcontext:|<T\s[^<>]*?\bcontext=)\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`]*`)/;
-// Text the app writes to disk and later reads back to recognise its own files. Renamed, files an
-// earlier build wrote would look foreign, so each ships exactly as upstream wrote it.
+// Text the app compares with what is on disk: markers it wrote and folders earlier builds created.
+// Renamed, those files and folders would look foreign, so each ships exactly as upstream wrote it.
 export const COMPARED_AS_WRITTEN: ReadonlyArray<string> = [
   "Written by T3 Code: runs the desktop app's bundled t3 CLI.",
+  "T3 Code (Alpha)",
 ];
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const KEPT_AS_WRITTEN = new RegExp(
