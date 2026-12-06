@@ -24,6 +24,8 @@ const SHIPPED_SOURCES = [
 ];
 // Copied into the web build as written, so the bundler never renames them.
 const SHIPPED_AS_WRITTEN = ["apps/web/public"];
+// Packaging copies these through the plain table (scripts/build-desktop-artifact.ts), not a bundle.
+const PACKAGED_WITH_REBRAND = ["apps/desktop/gnome-extension/metadata.json"];
 const CATALOG_DIRECTORIES = [
   "apps/web/src/i18n/translations",
   "apps/desktop/src/i18n/translations",
@@ -68,6 +70,8 @@ const ALLOWED: ReadonlyArray<{ readonly file: RegExp; readonly mark: RegExp }> =
   // The t3.json schema id and the link in its description: a file format's identity, written into
   // the schema that editors read, not a link the app opens.
   { file: /contracts\/src\/t3ProjectFile\.ts$/, mark: /^t3\.codes$/ },
+  // The GNOME extension's uuid, which GNOME keys its install and enabled state by.
+  { file: /gnome-extension\/metadata\.json$/, mark: /^t3\.codes$/ },
   // Exception: GitHub App sign-in installs T3's own GitHub App until Wrapper registers its own.
   { file: /source-control-github\/src\/shared\/definition\.ts$/, mark: /^github\.com\/apps\/t3$/ },
 ];
@@ -103,6 +107,11 @@ it("leaves no T3 product name or link in what the apps, server and t3 command sh
   const shipped = (source: string) => rebrandModule(source).replace(KEPT_AS_WRITTEN, "");
   expect(marksLeftIn(SHIPPED_SOURCES, shipped)).toEqual([]);
   expect(marksLeftIn(SHIPPED_AS_WRITTEN, (text) => text)).toEqual([]);
+  expect(
+    PACKAGED_WITH_REBRAND.flatMap((file) =>
+      unexpectedMarks(file, rebrand(NodeFS.readFileSync(NodePath.join(REPO_ROOT, file), "utf8"))),
+    ),
+  ).toEqual([]);
 });
 
 it("renames the product in every translation without losing an entry", () => {
