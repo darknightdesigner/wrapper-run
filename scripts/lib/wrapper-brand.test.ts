@@ -21,7 +21,9 @@ const CATALOG_DIRECTORIES = [
   "apps/web/src/i18n/translations",
   "apps/desktop/src/i18n/translations",
 ];
-const T3_MARK = /T3(?:\s+|-|%20)(?:Code|Connect|Chat)|t3\.(?:codes|chat|tools|gg)|pingdotgg/g;
+// T3's product names, sites, repository, GitHub App and store listings.
+const T3_MARK =
+  /T3(?:\s+|-|%20)(?:Code|Connect|Chat)|t3\.(?:codes|chat|tools|gg)|pingdotgg|github\.com\/apps\/t3|(?:apps\.apple|play\.google)\.com/g;
 
 // T3 marks the bundles may still hold. Each entry says where and why; keep the list short.
 const ALLOWED: ReadonlyArray<{ readonly file: RegExp; readonly mark: RegExp }> = [
@@ -33,6 +35,8 @@ const ALLOWED: ReadonlyArray<{ readonly file: RegExp; readonly mark: RegExp }> =
   // The t3.json schema id and the link in its description: a file format's identity, written into
   // the schema that editors read, not a link the app opens.
   { file: /contracts\/src\/t3ProjectFile\.ts$/, mark: /^t3\.codes$/ },
+  // Open decision: GitHub App sign-in installs T3's own GitHub App, which the server is tied to.
+  { file: /source-control-github\/src\/shared\/definition\.ts$/, mark: /^github\.com\/apps\/t3$/ },
   // Open decision: copied thread and pairing links still use T3's hosted app. The origin is a
   // contract with the server, the mobile apps and their universal links, so it cannot be renamed
   // in the client bundles alone. See docs/upstream-ports/wrapper-brand.md.
