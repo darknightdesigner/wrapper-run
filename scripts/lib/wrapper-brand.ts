@@ -8,15 +8,28 @@ import * as NodePath from "node:path";
 // marks or send people to T3's repository (TRADEMARK.md). See docs/upstream-ports/wrapper-brand.md.
 const BRAND: ReadonlyArray<readonly [RegExp, string]> = [
   // Translations inflect and compound the name ("T3 Codes", "T3-Code-Server"); links encode its space.
-  [/\bT3(?:\s+|-|%20)Code/g, "Wrapper"],
-  [/\bT3(\s+|-|%20)Connect/g, "Wrapper$1Connect"],
+  // The name must end there, so a longer word such as "T3 Codex" is not half renamed.
+  [/\bT3(?:\s+|-|%20)Code(?=s?\b)/g, "Wrapper"],
+  [/\bT3(\s+|-|%20)Connect(?=s?\b)/g, "Wrapper$1Connect"],
   [/\bpingdotgg\/t3code\b/g, "darknightdesigner/wrapper-run"],
   // Wrapper has one hosted app, so T3's stable and nightly origins both become it.
   [/\b(?:nightly\.)?app\.t3\.codes\b/g, "app.wrapper.run"],
 ];
 // GT hashes a message together with its `context`, a note only translators read. Left as written,
 // a message that does not itself name the product keeps the key its translations are stored under.
-export const TRANSLATOR_NOTE = /\bcontext[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`]*`)/g;
+// Only GT's own note forms match: `gt({ context: … })`, `msg({ context: … })` and `<T context=…>`.
+const TRANSLATOR_NOTE =
+  /(?:\b(?:gt|msg)\(\s*\{\s*context:|<T\s+context=)\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`]*`)/;
+// Text the app writes to disk and later reads back to recognise its own files. Renamed, files an
+// earlier build wrote would look foreign, so each ships exactly as upstream wrote it.
+export const COMPARED_AS_WRITTEN: ReadonlyArray<string> = [
+  "Written by T3 Code: runs the desktop app's bundled t3 CLI.",
+];
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const KEPT_AS_WRITTEN = new RegExp(
+  [TRANSLATOR_NOTE.source, ...COMPARED_AS_WRITTEN.map(escapeRegExp)].join("|"),
+  "g",
+);
 
 const CATALOG_FILE = /[\\/]i18n[\\/]translations[\\/][^\\/]+\.json$/;
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
@@ -29,12 +42,12 @@ export function rebrand(text: string): string {
   return BRAND.reduce((renamed, [theirs, ours]) => renamed.replace(theirs, ours), text);
 }
 
-/** Renames the product in a module's source, leaving translator notes as written. */
+/** Renames the product in a module's source, leaving translator notes and compared text as written. */
 export function rebrandModule(code: string): string {
-  const notes = code.match(TRANSLATOR_NOTE) ?? [];
+  const kept = code.match(KEPT_AS_WRITTEN) ?? [];
   return code
-    .split(TRANSLATOR_NOTE)
-    .map((rest, index) => rebrand(rest) + (notes[index] ?? ""))
+    .split(KEPT_AS_WRITTEN)
+    .map((rest, index) => rebrand(rest) + (kept[index] ?? ""))
     .join("");
 }
 

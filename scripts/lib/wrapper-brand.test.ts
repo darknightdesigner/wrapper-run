@@ -3,7 +3,13 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 
-import { rebrandCatalog, rebrandModule, TRANSLATOR_NOTE } from "./wrapper-brand.ts";
+import {
+  COMPARED_AS_WRITTEN,
+  KEPT_AS_WRITTEN,
+  rebrand,
+  rebrandCatalog,
+  rebrandModule,
+} from "./wrapper-brand.ts";
 
 const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../..");
 // What the web app, desktop app, local server and `t3` command can bundle: their own source and
@@ -22,17 +28,43 @@ const CATALOG_DIRECTORIES = [
   "apps/web/src/i18n/translations",
   "apps/desktop/src/i18n/translations",
 ];
-// T3's product names (also split by markup, as in `<strong>T3</strong> Code`), sites, repository,
+// T3's product names, also where markup splits them (`<strong>T3</strong> Code`, `T3{" "}Code`) or
+// the T3 glyph stands for "T3" (`<T3Wordmark />` then `<span>Code</span>`); its sites, repository,
 // GitHub App and store listings.
-const T3_MARK =
-  /T3(?:<[^>]*>)*(?:\s+|-|%20)(?:<[^>]*>)*(?:Code|Connect|Chat)|t3\.(?:codes|chat|tools|gg)|pingdotgg|github\.com\/apps\/t3|(?:apps\.apple|play\.google)\.com/g;
+const T3_MARK = new RegExp(
+  [
+    String.raw`T3(?:<[^>]*>|\{\s*["'\x60]\s*["'\x60]\s*\}|\s|-|%20)+(?:Code|Connect|Chat)`,
+    String.raw`<T3Wordmark\b[^>]*\/>(?:<[^>]*>|\{[^{}]*\}|\s)*(?:Code|Connect|Chat)`,
+    String.raw`t3\.(?:codes|chat|tools|gg)`,
+    "pingdotgg",
+    String.raw`github\.com\/apps\/t3`,
+    String.raw`(?:apps\.apple|play\.google)\.com`,
+  ].join("|"),
+  "g",
+);
+const T3_CHAT = /^(?:T3[\s\S]*Chat|t3\.chat)$/;
 
 // T3 marks the bundles may still hold. Each entry says where and why; keep the list short.
 const ALLOWED: ReadonlyArray<{ readonly file: RegExp; readonly mark: RegExp }> = [
   // T3 Chat is T3's own product, named only where the switched-off Connect flow links an account.
+  // A translation may name it only where its English message does.
   {
-    file: /(?:components\/(?:clerk|cloud)\/|cloud\/managedRelayState\.ts|\/relay\/|\/relay\.ts|\/translations\/)/,
-    mark: /^(?:T3(?:<[^>]*>)*(?:\s+|-|%20)(?:<[^>]*>)*Chat|t3\.chat)$/,
+    file: new RegExp(
+      `^(?:${[
+        "apps/web/src/cloud/managedRelayState.ts",
+        "apps/web/src/components/cloud/TunnelUsage.tsx",
+        "apps/web/src/components/clerk/T3ChatUserProfilePage.tsx",
+        "apps/web/src/components/clerk/T3ConnectUserProfilePage.tsx",
+        "apps/web/src/components/clerk/useT3ChatLink.ts",
+        "packages/client-runtime/src/relay/errorPresentation.ts",
+        "packages/client-runtime/src/relay/managedRelay.ts",
+        "packages/client-runtime/src/relay/managedRelayState.ts",
+        "packages/contracts/src/relay.ts",
+      ]
+        .map((file) => file.replaceAll(".", "\\."))
+        .join("|")})$`,
+    ),
+    mark: T3_CHAT,
   },
   // The t3.json schema id and the link in its description: a file format's identity, written into
   // the schema that editors read, not a link the app opens.
@@ -49,16 +81,14 @@ const sourceFiles = (path: string): ReadonlyArray<string> =>
       ? [path]
       : [];
 
+const marksIn = (text: string) => [...text.matchAll(T3_MARK)];
+
 const unexpectedMarks = (file: string, text: string): ReadonlyArray<string> =>
-  text
-    .split("\n")
-    .flatMap((line, index) =>
-      (line.match(T3_MARK) ?? [])
-        .filter(
-          (mark) => !ALLOWED.some((allowed) => allowed.file.test(file) && allowed.mark.test(mark)),
-        )
-        .map((mark) => `${file}:${index + 1}: ${mark}`),
-    );
+  marksIn(text)
+    .filter(
+      ([mark]) => !ALLOWED.some((allowed) => allowed.file.test(file) && allowed.mark.test(mark)),
+    )
+    .map(({ 0: mark, index }) => `${file}:${text.slice(0, index).split("\n").length}: ${mark}`);
 
 const marksLeftIn = (roots: ReadonlyArray<string>, shipped: (text: string) => string) =>
   roots.flatMap((root) =>
@@ -71,7 +101,7 @@ const marksLeftIn = (roots: ReadonlyArray<string>, shipped: (text: string) => st
   );
 
 it("leaves no T3 product name or link in what the apps, server and t3 command ship", () => {
-  const shipped = (source: string) => rebrandModule(source).replace(TRANSLATOR_NOTE, "");
+  const shipped = (source: string) => rebrandModule(source).replace(KEPT_AS_WRITTEN, "");
   expect(marksLeftIn(SHIPPED_SOURCES, shipped)).toEqual([]);
   expect(marksLeftIn(SHIPPED_AS_WRITTEN, (text) => text)).toEqual([]);
 });
@@ -81,13 +111,22 @@ it("renames the product in every translation without losing an entry", () => {
     const read = (name: string): Record<string, unknown> =>
       JSON.parse(NodeFS.readFileSync(NodePath.join(REPO_ROOT, directory, name), "utf8"));
     const english = read("en.json");
+    const renamedEnglish = rebrandCatalog(english, english);
+    const namesT3Chat = (message: unknown) =>
+      /\bt3(?:\s+|\.)chat\b/i.test(JSON.stringify(message) ?? "");
 
     for (const name of NodeFS.readdirSync(NodePath.join(REPO_ROOT, directory))) {
       const catalog = read(name);
       const renamed = rebrandCatalog(catalog, english);
 
       expect(Object.keys(renamed)).toHaveLength(Object.keys(catalog).length);
-      expect(unexpectedMarks(`${directory}/${name}`, JSON.stringify(renamed))).toEqual([]);
+      const unexpected = Object.entries(renamed).flatMap(([key, message]) =>
+        marksIn(JSON.stringify(message))
+          .map(([mark]) => mark)
+          .filter((mark) => !(T3_CHAT.test(mark) && namesT3Chat(renamedEnglish[key])))
+          .map((mark) => `${directory}/${name} ${key}: ${mark}`),
+      );
+      expect(unexpected).toEqual([]);
     }
   }
 });
@@ -99,4 +138,24 @@ it("leaves no T3 product name or link in the triage playbook the app fetches", (
     "utf8",
   );
   expect(unexpectedMarks(".github/triage/PLAYBOOK.md", playbook)).toEqual([]);
+});
+
+it("ships each value the app reads back exactly as upstream wrote it", () => {
+  const sources = SHIPPED_SOURCES.flatMap((root) =>
+    sourceFiles(NodePath.join(REPO_ROOT, root)),
+  ).map((path) => NodeFS.readFileSync(path, "utf8"));
+  for (const value of COMPARED_AS_WRITTEN) {
+    const holders = sources.filter((source) => source.includes(value));
+    expect(holders, value).not.toHaveLength(0);
+    for (const source of holders) {
+      expect(rebrandModule(source).split(value)).toHaveLength(source.split(value).length);
+    }
+  }
+});
+
+it("renames whole product names in visible text only", () => {
+  expect(rebrand("T3 Codex, T3 Codes, T3 Connector")).toBe("T3 Codex, Wrappers, T3 Connector");
+  expect(rebrandModule('<Header context="T3 Code" />; gt({ context: "names T3 Code" })`Hi`')).toBe(
+    '<Header context="Wrapper" />; gt({ context: "names T3 Code" })`Hi`',
+  );
 });
