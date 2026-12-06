@@ -11,6 +11,8 @@ const BRAND: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bT3(?:\s+|-|%20)Code/g, "Wrapper"],
   [/\bT3(\s+|-|%20)Connect/g, "Wrapper$1Connect"],
   [/\bpingdotgg\/t3code\b/g, "darknightdesigner/wrapper-run"],
+  // Wrapper has one hosted app, so T3's stable and nightly origins both become it.
+  [/\b(?:nightly\.)?app\.t3\.codes\b/g, "app.wrapper.run"],
 ];
 // GT hashes a message together with its `context`, a note only translators read. Left as written,
 // a message that does not itself name the product keeps the key its translations are stored under.

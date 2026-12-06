@@ -6,13 +6,14 @@ import { expect, it } from "vite-plus/test";
 import { rebrandCatalog, rebrandModule, TRANSLATOR_NOTE } from "./wrapper-brand.ts";
 
 const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../..");
-// What the web and desktop apps can bundle: their own source and every workspace package, less
-// the packages' `src/server` halves, which only the server loads and the rename does not reach.
+// What the web app, desktop app, local server and `t3` command can bundle: their own source and
+// every workspace package.
 const SHIPPED_SOURCES = [
   "apps/web/index.html",
   "apps/web/src",
   "apps/desktop/src",
   "apps/desktop/gnome-extension",
+  "apps/server/src",
   ...NodeFS.readdirSync(NodePath.join(REPO_ROOT, "packages")).map((name) => `packages/${name}/src`),
 ];
 // Copied into the web build as written, so the bundler never renames them.
@@ -35,19 +36,15 @@ const ALLOWED: ReadonlyArray<{ readonly file: RegExp; readonly mark: RegExp }> =
   // The t3.json schema id and the link in its description: a file format's identity, written into
   // the schema that editors read, not a link the app opens.
   { file: /contracts\/src\/t3ProjectFile\.ts$/, mark: /^t3\.codes$/ },
-  // Open decision: GitHub App sign-in installs T3's own GitHub App, which the server is tied to.
+  // Exception: GitHub App sign-in installs T3's own GitHub App until Wrapper registers its own.
   { file: /source-control-github\/src\/shared\/definition\.ts$/, mark: /^github\.com\/apps\/t3$/ },
-  // Open decision: copied thread and pairing links still use T3's hosted app. The origin is a
-  // contract with the server, the mobile apps and their universal links, so it cannot be renamed
-  // in the client bundles alone. See docs/upstream-ports/wrapper-brand.md.
-  { file: /shared\/src\/connectAuth\.ts$/, mark: /^t3\.codes$/ },
 ];
 
 const sourceFiles = (path: string): ReadonlyArray<string> =>
   NodeFS.statSync(path).isDirectory()
     ? NodeFS.readdirSync(path).flatMap((child) => sourceFiles(NodePath.join(path, child)))
     : /\.(?:[cm]?[jt]sx?|html|webmanifest)$/.test(path) &&
-        !/\.test\.|[\\/]translations[\\/]|[\\/]src[\\/]server[\\/]/.test(path)
+        !/\.test\.|\.testkit\.|\.fixture\.|[\\/](?:testkit|testUtils|translations)[\\/]/.test(path)
       ? [path]
       : [];
 
@@ -72,7 +69,7 @@ const marksLeftIn = (roots: ReadonlyArray<string>, shipped: (text: string) => st
     ),
   );
 
-it("leaves no T3 product name or link in what the web and desktop apps ship", () => {
+it("leaves no T3 product name or link in what the apps, server and t3 command ship", () => {
   const shipped = (source: string) => rebrandModule(source).replace(TRANSLATOR_NOTE, "");
   expect(marksLeftIn(SHIPPED_SOURCES, shipped)).toEqual([]);
   expect(marksLeftIn(SHIPPED_AS_WRITTEN, (text) => text)).toEqual([]);

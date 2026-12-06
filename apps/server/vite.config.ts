@@ -6,6 +6,7 @@ import { defineConfig, mergeConfig } from "vite-plus";
 import baseConfig from "../../vite.config.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version.ts";
+import { wrapperBrandPlugin } from "../../scripts/lib/wrapper-brand.ts";
 import rootPackageJson from "../../package.json" with { type: "json" };
 import packageJson from "./package.json" with { type: "json" };
 import { WeightedShardSequencer } from "./src/testUtils/weightedShardSequencer.ts";
@@ -99,6 +100,7 @@ export default mergeConfig(
     },
     pack: {
       plugins: [
+        wrapperBrandPlugin(),
         {
           // Every server module reads its version from this manifest import.
           name: "t3code:build-version",
