@@ -1,238 +1,37 @@
 {
-  "scenario": "approval-declined",
-  "about": "save_file on a project/ path asks for approval; the person declines, so the stub never runs.",
-  "eveVersion": "1.7.0",
-  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
   "final": {
-    "status": "idle",
     "session": {
-      "sessionId": "session_01M950KSJVFZSC4VDEXZETJPXW",
-      "streamIndex": 32
+      "sessionId": "session_01M950KSJVFZSC4VDEXZETJPXW"
     },
     "messages": [
       {
-        "id": "optimistic:00e140d9-9ec4-4d6b-825c-9c52ed8b026e:user",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
-            "state": "done",
-            "text": "Write the text 'hello there' to project/greeting.txt in the sandbox, then save it with save_file using that same path. Reply in one line after.",
-            "type": "text"
+            "type": "text",
+            "text": "Write the text 'hello there' to project/greeting.txt in the sandbox, then save it with save_file using that same path. Reply in one line after."
           }
-        ],
-        "role": "user"
+        ]
       },
       {
-        "id": "turn_0:assistant",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
+            "type": "tool",
             "callId": "toolu_fixture_1",
             "kind": "tool",
-            "label": "Write project/greeting.txt",
-            "name": "write_file",
-            "state": "completed",
-            "stepIndex": 0,
-            "type": "tool",
-            "input": {
-              "filePath": "project/greeting.txt",
-              "content": "hello there"
-            },
-            "output": {
-              "existed": false,
-              "path": "/workspace/project/greeting.txt"
-            }
+            "state": "completed"
           },
           {
+            "type": "tool",
             "callId": "toolu_fixture_2",
             "kind": "tool",
-            "label": "Save file",
-            "name": "save_file",
-            "state": "rejected",
-            "stepIndex": 1,
-            "type": "tool",
-            "input": {
-              "path": "project/greeting.txt"
-            },
-            "error": {
-              "code": "TOOL_EXECUTION_DENIED",
-              "message": "Tool execution was denied."
-            },
-            "interaction": {
-              "stepIndex": 1,
-              "turnId": "turn_0",
-              "interactionId": "Q3Q84Yk3HCCElGO9",
-              "request": {
-                "allowFreeform": false,
-                "display": "confirmation",
-                "kind": "approval",
-                "options": [
-                  {
-                    "id": "approve",
-                    "label": "Approve"
-                  },
-                  {
-                    "id": "deny",
-                    "label": "Deny"
-                  }
-                ],
-                "prompt": "Approve Save file?"
-              },
-              "status": "settled",
-              "call": {
-                "callId": "toolu_fixture_2",
-                "input": {
-                  "path": "project/greeting.txt"
-                },
-                "name": "save_file"
-              },
-              "outcome": "declined",
-              "answer": {
-                "interactionId": "Q3Q84Yk3HCCElGO9",
-                "optionId": "deny"
-              }
-            }
+            "state": "rejected"
           },
           {
-            "id": "run_2.0",
-            "state": "done",
-            "stepIndex": 2,
-            "text": "I didn't save it, as you chose.",
-            "type": "text"
+            "type": "text",
+            "text": "I didn't save it, as you chose."
           }
-        ],
-        "role": "assistant"
+        ]
       }
-    ],
-    "agents": {},
-    "selectors": {
-      "idle": true,
-      "activeTurn": null,
-      "turns": [
-        {
-          "turnId": "turn_0",
-          "status": "settled",
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:28:12.516Z",
-          "endedAt": "2026-12-06T06:28:15.633Z"
-        }
-      ],
-      "failures": {
-        "turn_0": null
-      },
-      "calls": [
-        {
-          "callId": "toolu_fixture_1",
-          "name": "write_file",
-          "kind": "tool",
-          "label": "Write project/greeting.txt",
-          "runId": "run_0",
-          "turnId": "turn_0",
-          "input": {
-            "filePath": "project/greeting.txt",
-            "content": "hello there"
-          },
-          "output": {
-            "existed": false,
-            "path": "/workspace/project/greeting.txt"
-          },
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:28:13.666Z",
-          "endedAt": "2026-12-06T06:28:13.861Z",
-          "state": "completed"
-        },
-        {
-          "callId": "toolu_fixture_2",
-          "name": "save_file",
-          "kind": "tool",
-          "label": "Save file",
-          "runId": "run_1",
-          "turnId": "turn_0",
-          "input": {
-            "path": "project/greeting.txt"
-          },
-          "output": {
-            "approval": {
-              "interactionId": "Q3Q84Yk3HCCElGO9",
-              "status": "denied"
-            },
-            "code": "TOOL_EXECUTION_DENIED",
-            "message": "Tool execution was denied.",
-            "tool": {
-              "result": "not_run"
-            }
-          },
-          "outcome": "rejected",
-          "startedAt": "2026-12-06T06:28:14.835Z",
-          "endedAt": "2026-12-06T06:28:14.866Z",
-          "state": "rejected",
-          "error": {
-            "code": "TOOL_EXECUTION_DENIED",
-            "message": "Tool execution was denied."
-          }
-        }
-      ],
-      "interactions": [
-        {
-          "stepIndex": 1,
-          "turnId": "turn_0",
-          "interactionId": "Q3Q84Yk3HCCElGO9",
-          "request": {
-            "allowFreeform": false,
-            "display": "confirmation",
-            "kind": "approval",
-            "options": [
-              {
-                "id": "approve",
-                "label": "Approve"
-              },
-              {
-                "id": "deny",
-                "label": "Deny"
-              }
-            ],
-            "prompt": "Approve Save file?"
-          },
-          "status": "settled",
-          "call": {
-            "callId": "toolu_fixture_2",
-            "input": {
-              "path": "project/greeting.txt"
-            },
-            "name": "save_file"
-          },
-          "outcome": "declined",
-          "answer": {
-            "interactionId": "Q3Q84Yk3HCCElGO9",
-            "optionId": "deny"
-          }
-        }
-      ],
-      "openInteractions": [],
-      "usage": {
-        "total": {
-          "cacheReadTokens": 49477,
-          "cacheWriteTokens": 68,
-          "inputTokens": 49553,
-          "outputTokens": 147,
-          "costUsd": 0.0066037000000000005
-        },
-        "byKind": {
-          "model": {
-            "cacheReadTokens": 49477,
-            "cacheWriteTokens": 68,
-            "inputTokens": 49553,
-            "outputTokens": 147,
-            "costUsd": 0.0066037000000000005
-          }
-        }
-      }
-    }
+    ]
   }
 }

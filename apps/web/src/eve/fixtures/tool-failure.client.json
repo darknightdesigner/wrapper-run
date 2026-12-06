@@ -1,158 +1,37 @@
 {
-  "scenario": "tool-failure",
-  "about": "A real read_file call on a missing path, then a list_tasks call whose stub throws, so call.settled ends failed.",
-  "eveVersion": "1.7.0",
-  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
   "final": {
-    "status": "idle",
     "session": {
-      "sessionId": "session_01M950HZA9WZB9AJFDF0XBZ7AK",
-      "streamIndex": 26
+      "sessionId": "session_01M950HZA9WZB9AJFDF0XBZ7AK"
     },
     "messages": [
       {
-        "id": "optimistic:0f57bede-46bb-4583-b99e-eb7f08443946:user",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
-            "state": "done",
-            "text": "Do these in order, one call each: use read_file on /no-such-file-fixture.txt, then call list_tasks once. Don't retry either. Then reply in one line saying what happened.",
-            "type": "text"
+            "type": "text",
+            "text": "Do these in order, one call each: use read_file on /no-such-file-fixture.txt, then call list_tasks once. Don't retry either. Then reply in one line saying what happened."
           }
-        ],
-        "role": "user"
+        ]
       },
       {
-        "id": "turn_0:assistant",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
+            "type": "tool",
             "callId": "toolu_fixture_1",
             "kind": "tool",
-            "label": "Read /no-such-file-fixture.txt",
-            "name": "read_file",
-            "state": "failed",
-            "stepIndex": 0,
-            "type": "tool",
-            "input": {
-              "filePath": "/no-such-file-fixture.txt"
-            },
-            "error": {
-              "code": "ACTION_RESULT_FAILED",
-              "message": "File not found: /no-such-file-fixture.txt. Verify the path exists and is accessible in the sandbox.",
-              "name": "Error"
-            }
+            "state": "failed"
           },
           {
+            "type": "tool",
             "callId": "toolu_fixture_2",
             "kind": "tool",
-            "label": "List tasks",
-            "name": "list_tasks",
-            "state": "failed",
-            "stepIndex": 1,
-            "type": "tool",
-            "input": {},
-            "error": {
-              "code": "ACTION_RESULT_FAILED",
-              "message": "Task service is unavailable (fixture)",
-              "name": "Error"
-            }
+            "state": "failed"
           },
           {
-            "id": "run_2.0",
-            "state": "done",
-            "stepIndex": 2,
-            "text": "Both calls failed. `read_file` couldn't find `/no-such-file-fixture.txt`, and `list_tasks` returned \"Task service is unavailable (fixture)\". I didn't retry either one.",
-            "type": "text"
+            "type": "text",
+            "text": "Both calls failed. `read_file` couldn't find `/no-such-file-fixture.txt`, and `list_tasks` returned \"Task service is unavailable (fixture)\". I didn't retry either one."
           }
-        ],
-        "role": "assistant"
+        ]
       }
-    ],
-    "agents": {},
-    "selectors": {
-      "idle": true,
-      "activeTurn": null,
-      "turns": [
-        {
-          "turnId": "turn_0",
-          "status": "settled",
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:27:12.852Z",
-          "endedAt": "2026-12-06T06:27:15.815Z"
-        }
-      ],
-      "failures": {
-        "turn_0": null
-      },
-      "calls": [
-        {
-          "callId": "toolu_fixture_1",
-          "name": "read_file",
-          "kind": "tool",
-          "label": "Read /no-such-file-fixture.txt",
-          "runId": "run_0",
-          "turnId": "turn_0",
-          "input": {
-            "filePath": "/no-such-file-fixture.txt"
-          },
-          "output": "File not found: /no-such-file-fixture.txt. Verify the path exists and is accessible in the sandbox.",
-          "outcome": "failed",
-          "startedAt": "2026-12-06T06:27:13.902Z",
-          "endedAt": "2026-12-06T06:27:14.035Z",
-          "state": "failed",
-          "error": {
-            "code": "ACTION_RESULT_FAILED",
-            "message": "File not found: /no-such-file-fixture.txt. Verify the path exists and is accessible in the sandbox.",
-            "name": "Error"
-          }
-        },
-        {
-          "callId": "toolu_fixture_2",
-          "name": "list_tasks",
-          "kind": "tool",
-          "label": "List tasks",
-          "runId": "run_1",
-          "turnId": "turn_0",
-          "input": {},
-          "output": "Task service is unavailable (fixture)",
-          "outcome": "failed",
-          "startedAt": "2026-12-06T06:27:14.816Z",
-          "endedAt": "2026-12-06T06:27:14.843Z",
-          "state": "failed",
-          "error": {
-            "code": "ACTION_RESULT_FAILED",
-            "message": "Task service is unavailable (fixture)",
-            "name": "Error"
-          }
-        }
-      ],
-      "interactions": [],
-      "openInteractions": [],
-      "usage": {
-        "total": {
-          "cacheReadTokens": 49361,
-          "cacheWriteTokens": 227,
-          "inputTokens": 49596,
-          "outputTokens": 158,
-          "costUsd": 0.007099599999999999
-        },
-        "byKind": {
-          "model": {
-            "cacheReadTokens": 49361,
-            "cacheWriteTokens": 227,
-            "inputTokens": 49596,
-            "outputTokens": 158,
-            "costUsd": 0.007099599999999999
-          }
-        }
-      }
-    }
+    ]
   }
 }

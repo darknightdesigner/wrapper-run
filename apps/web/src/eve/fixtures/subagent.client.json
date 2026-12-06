@@ -1,193 +1,37 @@
 {
-  "scenario": "subagent",
-  "about": "The built-in agent tool runs one child session; the store follows children.",
-  "eveVersion": "1.7.0",
-  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
   "final": {
-    "status": "idle",
     "session": {
-      "sessionId": "session_01M950NEHGJ5BCPTMHQM3QD9GN",
-      "streamIndex": 24
+      "sessionId": "session_01M950NEHGJ5BCPTMHQM3QD9GN"
     },
     "messages": [
       {
-        "id": "optimistic:4aa0f5dc-d717-49b6-97f9-aafea9a45ca9:user",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
-            "state": "done",
-            "text": "Use the agent tool to run one subagent that works out 17 * 23 without tools. Then reply with the result in one line.",
-            "type": "text"
+            "type": "text",
+            "text": "Use the agent tool to run one subagent that works out 17 * 23 without tools. Then reply with the result in one line."
           }
-        ],
-        "role": "user"
+        ]
       },
       {
-        "id": "turn_0:assistant",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
+            "type": "tool",
             "callId": "toolu_fixture_1",
             "kind": "agent",
-            "label": "Work out 17 * 23 without using any tools.",
-            "name": "agent",
-            "state": "completed",
-            "stepIndex": 0,
-            "type": "tool",
-            "input": {
-              "message": "Work out 17 * 23 without using any tools. Reply with just the result."
-            },
-            "output": "391"
+            "state": "completed"
           },
           {
+            "type": "tool",
             "callId": "toolu_fixture_2",
             "kind": "control",
-            "label": "Task wait",
-            "name": "eve__task_wait",
-            "state": "completed",
-            "stepIndex": 1,
-            "type": "tool",
-            "input": {},
-            "output": "agent-avjm1j completed; its result follows."
+            "state": "completed"
           },
           {
-            "id": "run_2.0",
-            "state": "done",
-            "stepIndex": 2,
-            "text": "17 × 23 = 391.",
-            "type": "text"
+            "type": "text",
+            "text": "17 × 23 = 391."
           }
-        ],
-        "role": "assistant"
+        ]
       }
-    ],
-    "agents": {
-      "session_01M950NFJ99BQ8RF1C6P8Q7ZB9": {
-        "owner": {
-          "callId": "toolu_fixture_1"
-        },
-        "observation": {
-          "status": "caught-up",
-          "caughtUp": true,
-          "position": 8,
-          "messages": [
-            {
-              "id": "agent-session:wrun_in_process_01M950NFJ99BQ8RF1C6P8Q7ZB8:0:initial:user",
-              "metadata": {
-                "status": "complete",
-                "turnId": "turn_0"
-              },
-              "parts": [
-                {
-                  "state": "done",
-                  "text": "You are the subagent \"agent\".\n\nThe caller delegated the following task to you. Complete it and return the result directly. The caller may send follow-up messages after you answer.\n\nCaller message:\nWork out 17 * 23 without using any tools. Reply with just the result.",
-                  "type": "text"
-                }
-              ],
-              "role": "user"
-            },
-            {
-              "id": "turn_0:assistant",
-              "metadata": {
-                "status": "complete",
-                "turnId": "turn_0"
-              },
-              "parts": [
-                {
-                  "id": "run_0.0",
-                  "state": "done",
-                  "stepIndex": 0,
-                  "text": "391",
-                  "type": "text"
-                }
-              ],
-              "role": "assistant"
-            }
-          ]
-        }
-      }
-    },
-    "selectors": {
-      "idle": true,
-      "activeTurn": null,
-      "turns": [
-        {
-          "turnId": "turn_0",
-          "status": "settled",
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:29:06.740Z",
-          "endedAt": "2026-12-06T06:29:09.480Z"
-        }
-      ],
-      "failures": {
-        "turn_0": null
-      },
-      "calls": [
-        {
-          "callId": "toolu_fixture_1",
-          "name": "agent",
-          "kind": "agent",
-          "label": "Work out 17 * 23 without using any tools.",
-          "runId": "run_0",
-          "turnId": "turn_0",
-          "taskId": "agent-avjm1j",
-          "input": {
-            "message": "Work out 17 * 23 without using any tools. Reply with just the result."
-          },
-          "output": "391",
-          "outcome": "completed",
-          "usage": {
-            "cacheReadTokens": 16132,
-            "cacheWriteTokens": 0,
-            "costUsd": 0.0016512,
-            "inputTokens": 16136,
-            "outputTokens": 3
-          },
-          "startedAt": "2026-12-06T06:29:07.760Z",
-          "endedAt": "2026-12-06T06:29:08.631Z",
-          "state": "completed"
-        },
-        {
-          "callId": "toolu_fixture_2",
-          "name": "eve__task_wait",
-          "kind": "control",
-          "label": "Task wait",
-          "runId": "run_1",
-          "turnId": "turn_0",
-          "input": {},
-          "output": "agent-avjm1j completed; its result follows.",
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:29:08.604Z",
-          "endedAt": "2026-12-06T06:29:08.636Z",
-          "state": "completed"
-        }
-      ],
-      "interactions": [],
-      "openInteractions": [],
-      "usage": {
-        "total": {
-          "cacheReadTokens": 65889,
-          "cacheWriteTokens": 649,
-          "inputTokens": 66554,
-          "outputTokens": 114,
-          "costUsd": 0.0093834
-        },
-        "byKind": {
-          "model": {
-            "cacheReadTokens": 65889,
-            "cacheWriteTokens": 649,
-            "inputTokens": 66554,
-            "outputTokens": 114,
-            "costUsd": 0.0093834
-          }
-        }
-      }
-    }
+    ]
   }
 }

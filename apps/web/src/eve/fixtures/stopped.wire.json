@@ -1,26 +1,8 @@
 {
-  "scenario": "stopped",
-  "about": "A long reply that the client cancels after a few streamed deltas.",
-  "eveVersion": "1.7.0",
-  "streamVersion": 27,
-  "source": "GET /eve/v1/session/:sessionId/stream, every NDJSON line in arrival order, parsed one JSON value per line and otherwise unchanged",
   "lines": [
-    {
-      "$eve": "heartbeat"
-    },
     {
       "at": "2026-12-06T06:28:35.851Z",
       "facts": [
-        {
-          "data": {
-            "runtime": {
-              "agentId": "eve-chat-template",
-              "agentName": "eve-chat-template",
-              "eveVersion": "1.7.0"
-            }
-          },
-          "type": "session.started"
-        },
         {
           "data": {
             "deliveryId": "fab1304e-d733-4f0c-986e-2caee754c4e2",
@@ -75,24 +57,6 @@
           },
           "type": "delivery.consumed",
           "scope": {
-            "turnId": "turn_0"
-          }
-        }
-      ]
-    },
-    {
-      "at": "2026-12-06T06:28:35.859Z",
-      "facts": [
-        {
-          "data": {
-            "owner": {
-              "turnId": "turn_0"
-            },
-            "runId": "run_0"
-          },
-          "type": "model.requested",
-          "scope": {
-            "runId": "run_0",
             "turnId": "turn_0"
           }
         }
@@ -229,24 +193,8 @@
           "scope": {
             "turnId": "turn_0"
           }
-        },
-        {
-          "data": {
-            "deliveryId": "fab1304e-d733-4f0c-986e-2caee754c4e2",
-            "outcome": "handled",
-            "turnId": "turn_0"
-          },
-          "type": "delivery.settled"
-        },
-        {
-          "data": {
-            "deliveryId": "ba65ddb3-2fbe-4849-b6da-52467845f9a7",
-            "outcome": "applied"
-          },
-          "type": "delivery.settled"
         }
       ]
     }
-  ],
-  "boundedReadMatchesStoredLines": true
+  ]
 }

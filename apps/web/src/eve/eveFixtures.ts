@@ -18,10 +18,7 @@ interface ClientPart {
 interface ClientFixture {
   readonly final: {
     readonly session: { readonly sessionId: string };
-    readonly messages: ReadonlyArray<{
-      readonly role: string;
-      readonly parts: ReadonlyArray<ClientPart>;
-    }>;
+    readonly messages: ReadonlyArray<{ readonly parts: ReadonlyArray<ClientPart> }>;
   };
 }
 

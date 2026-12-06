@@ -1,168 +1,37 @@
 {
-  "scenario": "sandbox-tool",
-  "about": "Two real bash calls in the sandbox: one succeeds, one exits non-zero.",
-  "eveVersion": "1.7.0",
-  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
   "final": {
-    "status": "idle",
     "session": {
-      "sessionId": "session_01M950G6MCF8S6KCPGFMTN4K8S",
-      "streamIndex": 28
+      "sessionId": "session_01M950G6MCF8S6KCPGFMTN4K8S"
     },
     "messages": [
       {
-        "id": "optimistic:2b32c049-aac7-41a2-9c01-ddc9c340f78e:user",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
-            "state": "done",
-            "text": "Use the bash tool twice, one call each, then reply in one line: first run `echo hello-fixture`, then run `ls /no-such-dir-fixture` (it will fail; that's expected).",
-            "type": "text"
+            "type": "text",
+            "text": "Use the bash tool twice, one call each, then reply in one line: first run `echo hello-fixture`, then run `ls /no-such-dir-fixture` (it will fail; that's expected)."
           }
-        ],
-        "role": "user"
+        ]
       },
       {
-        "id": "turn_0:assistant",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
+            "type": "tool",
             "callId": "toolu_fixture_1",
             "kind": "tool",
-            "label": "Run echo hello-fixture",
-            "name": "bash",
-            "state": "completed",
-            "stepIndex": 0,
-            "type": "tool",
-            "input": {
-              "command": "echo hello-fixture"
-            },
-            "output": {
-              "exitCode": 0,
-              "status": "completed",
-              "stderr": "",
-              "stdout": "hello-fixture\n",
-              "truncated": false
-            }
+            "state": "completed"
           },
           {
+            "type": "tool",
             "callId": "toolu_fixture_2",
             "kind": "tool",
-            "label": "Run ls /no-such-dir-fixture",
-            "name": "bash",
-            "state": "completed",
-            "stepIndex": 1,
-            "type": "tool",
-            "input": {
-              "command": "ls /no-such-dir-fixture"
-            },
-            "output": {
-              "exitCode": 2,
-              "status": "completed",
-              "stderr": "ls: cannot access '/no-such-dir-fixture': No such file or directory\n",
-              "stdout": "",
-              "truncated": false
-            }
+            "state": "completed"
           },
           {
-            "id": "run_2.0",
-            "state": "done",
-            "stepIndex": 2,
-            "text": "I ran both commands: `echo hello-fixture` printed `hello-fixture`, and `ls /no-such-dir-fixture` failed with exit code 2 (\"No such file or directory\"), as you expected.",
-            "type": "text"
+            "type": "text",
+            "text": "I ran both commands: `echo hello-fixture` printed `hello-fixture`, and `ls /no-such-dir-fixture` failed with exit code 2 (\"No such file or directory\"), as you expected."
           }
-        ],
-        "role": "assistant"
+        ]
       }
-    ],
-    "agents": {},
-    "selectors": {
-      "idle": true,
-      "activeTurn": null,
-      "turns": [
-        {
-          "turnId": "turn_0",
-          "status": "settled",
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:26:14.802Z",
-          "endedAt": "2026-12-06T06:26:17.711Z"
-        }
-      ],
-      "failures": {
-        "turn_0": null
-      },
-      "calls": [
-        {
-          "callId": "toolu_fixture_1",
-          "name": "bash",
-          "kind": "tool",
-          "label": "Run echo hello-fixture",
-          "runId": "run_0",
-          "turnId": "turn_0",
-          "input": {
-            "command": "echo hello-fixture"
-          },
-          "output": {
-            "exitCode": 0,
-            "status": "completed",
-            "stderr": "",
-            "stdout": "hello-fixture\n",
-            "truncated": false
-          },
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:26:15.601Z",
-          "endedAt": "2026-12-06T06:26:15.702Z",
-          "state": "completed"
-        },
-        {
-          "callId": "toolu_fixture_2",
-          "name": "bash",
-          "kind": "tool",
-          "label": "Run ls /no-such-dir-fixture",
-          "runId": "run_1",
-          "turnId": "turn_0",
-          "input": {
-            "command": "ls /no-such-dir-fixture"
-          },
-          "output": {
-            "exitCode": 2,
-            "status": "completed",
-            "stderr": "ls: cannot access '/no-such-dir-fixture': No such file or directory\n",
-            "stdout": "",
-            "truncated": false
-          },
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:26:16.597Z",
-          "endedAt": "2026-12-06T06:26:16.737Z",
-          "state": "completed"
-        }
-      ],
-      "interactions": [],
-      "openInteractions": [],
-      "usage": {
-        "total": {
-          "cacheReadTokens": 49322,
-          "cacheWriteTokens": 239,
-          "inputTokens": 49569,
-          "outputTokens": 181,
-          "costUsd": 0.0073557
-        },
-        "byKind": {
-          "model": {
-            "cacheReadTokens": 49322,
-            "cacheWriteTokens": 239,
-            "inputTokens": 49569,
-            "outputTokens": 181,
-            "costUsd": 0.0073557
-          }
-        }
-      }
-    }
+    ]
   }
 }

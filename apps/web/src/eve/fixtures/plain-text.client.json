@@ -1,85 +1,25 @@
 {
-  "scenario": "plain-text",
-  "about": "One user message, one text reply, no tools.",
-  "eveVersion": "1.7.0",
-  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
   "final": {
-    "status": "idle",
     "session": {
-      "sessionId": "session_01M950G0Q2HJ8GT1N87F2SBFS4",
-      "streamIndex": 13
+      "sessionId": "session_01M950G0Q2HJ8GT1N87F2SBFS4"
     },
     "messages": [
       {
-        "id": "optimistic:e5912b88-ca69-43b2-9aa4-a31c7110265c:user",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
-            "state": "done",
-            "text": "Reply with one short sentence about why the sky looks blue. No tools.",
-            "type": "text"
+            "type": "text",
+            "text": "Reply with one short sentence about why the sky looks blue. No tools."
           }
-        ],
-        "role": "user"
+        ]
       },
       {
-        "id": "turn_0:assistant",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
-            "id": "run_0.0",
-            "state": "done",
-            "stepIndex": 0,
-            "text": "The sky looks blue because air molecules scatter short-wavelength blue light from the sun much more strongly than longer-wavelength red light, so blue reaches your eyes from every direction.",
-            "type": "text"
+            "type": "text",
+            "text": "The sky looks blue because air molecules scatter short-wavelength blue light from the sun much more strongly than longer-wavelength red light, so blue reaches your eyes from every direction."
           }
-        ],
-        "role": "assistant"
+        ]
       }
-    ],
-    "agents": {},
-    "selectors": {
-      "idle": true,
-      "activeTurn": null,
-      "turns": [
-        {
-          "turnId": "turn_0",
-          "status": "settled",
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:26:08.744Z",
-          "endedAt": "2026-12-06T06:26:09.803Z"
-        }
-      ],
-      "failures": {
-        "turn_0": null
-      },
-      "calls": [],
-      "interactions": [],
-      "openInteractions": [],
-      "usage": {
-        "total": {
-          "cacheReadTokens": 16400,
-          "cacheWriteTokens": 0,
-          "inputTokens": 16404,
-          "outputTokens": 61,
-          "costUsd": 0.002258
-        },
-        "byKind": {
-          "model": {
-            "cacheReadTokens": 16400,
-            "cacheWriteTokens": 0,
-            "costUsd": 0.002258,
-            "inputTokens": 16404,
-            "outputTokens": 61
-          }
-        }
-      }
-    }
+    ]
   }
 }

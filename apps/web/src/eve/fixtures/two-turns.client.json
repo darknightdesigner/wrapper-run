@@ -1,125 +1,41 @@
 {
-  "scenario": "two-turns",
-  "about": "Two user messages in one session, each answered in turn.",
-  "eveVersion": "1.7.0",
-  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
   "final": {
-    "status": "idle",
     "session": {
-      "sessionId": "session_01M950MKKTTFAV0CWAETDBHKB9",
-      "streamIndex": 17
+      "sessionId": "session_01M950MKKTTFAV0CWAETDBHKB9"
     },
     "messages": [
       {
-        "id": "optimistic:1e5edfb7-dbaf-4c43-9643-f290d2a3ef81:user",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
-            "state": "done",
-            "text": "Name one planet. Just the name.",
-            "type": "text"
+            "type": "text",
+            "text": "Name one planet. Just the name."
           }
-        ],
-        "role": "user"
+        ]
       },
       {
-        "id": "turn_0:assistant",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_0"
-        },
         "parts": [
           {
-            "id": "run_0.0",
-            "state": "done",
-            "stepIndex": 0,
-            "text": "Jupiter",
-            "type": "text"
+            "type": "text",
+            "text": "Jupiter"
           }
-        ],
-        "role": "assistant"
+        ]
       },
       {
-        "id": "optimistic:e05a519a-07d2-4675-a9be-a7c24be74a1a:user",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_1"
-        },
         "parts": [
           {
-            "state": "done",
-            "text": "Now name a moon of that planet. Just the name.",
-            "type": "text"
+            "type": "text",
+            "text": "Now name a moon of that planet. Just the name."
           }
-        ],
-        "role": "user"
+        ]
       },
       {
-        "id": "turn_1:assistant",
-        "metadata": {
-          "status": "complete",
-          "turnId": "turn_1"
-        },
         "parts": [
           {
-            "id": "run_1.0",
-            "state": "done",
-            "stepIndex": 0,
-            "text": "Europa",
-            "type": "text"
+            "type": "text",
+            "text": "Europa"
           }
-        ],
-        "role": "assistant"
+        ]
       }
-    ],
-    "agents": {},
-    "selectors": {
-      "idle": true,
-      "activeTurn": null,
-      "turns": [
-        {
-          "turnId": "turn_0",
-          "status": "settled",
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:28:39.170Z",
-          "endedAt": "2026-12-06T06:28:39.876Z"
-        },
-        {
-          "turnId": "turn_1",
-          "status": "settled",
-          "outcome": "completed",
-          "startedAt": "2026-12-06T06:28:39.885Z",
-          "endedAt": "2026-12-06T06:28:40.630Z"
-        }
-      ],
-      "failures": {
-        "turn_0": null,
-        "turn_1": null
-      },
-      "calls": [],
-      "interactions": [],
-      "openInteractions": [],
-      "usage": {
-        "total": {
-          "cacheReadTokens": 32765,
-          "cacheWriteTokens": 36,
-          "inputTokens": 32809,
-          "outputTokens": 12,
-          "costUsd": 0.0035025000000000004
-        },
-        "byKind": {
-          "model": {
-            "cacheReadTokens": 32765,
-            "cacheWriteTokens": 36,
-            "inputTokens": 32809,
-            "outputTokens": 12,
-            "costUsd": 0.0035025000000000004
-          }
-        }
-      }
-    }
+    ]
   }
 }

@@ -1,26 +1,8 @@
 {
-  "scenario": "turn-error",
-  "about": "The server runs with AGENT_MODEL set to a model id that does not exist, so the model call fails.",
-  "eveVersion": "1.7.0",
-  "streamVersion": 27,
-  "source": "GET /eve/v1/session/:sessionId/stream, every NDJSON line in arrival order, parsed one JSON value per line and otherwise unchanged",
   "lines": [
-    {
-      "$eve": "heartbeat"
-    },
     {
       "at": "2026-12-06T06:29:31.463Z",
       "facts": [
-        {
-          "data": {
-            "runtime": {
-              "agentId": "eve-chat-template",
-              "agentName": "eve-chat-template",
-              "eveVersion": "1.7.0"
-            }
-          },
-          "type": "session.started"
-        },
         {
           "data": {
             "deliveryId": "0af171fd-0037-4891-a99a-c68c21c6839d",
@@ -97,17 +79,8 @@
           "scope": {
             "turnId": "turn_0"
           }
-        },
-        {
-          "data": {
-            "deliveryId": "0af171fd-0037-4891-a99a-c68c21c6839d",
-            "outcome": "handled",
-            "turnId": "turn_0"
-          },
-          "type": "delivery.settled"
         }
       ]
     }
-  ],
-  "boundedReadMatchesStoredLines": true
+  ]
 }
