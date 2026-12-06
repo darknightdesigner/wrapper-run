@@ -22,16 +22,17 @@ const CATALOG_DIRECTORIES = [
   "apps/web/src/i18n/translations",
   "apps/desktop/src/i18n/translations",
 ];
-// T3's product names, sites, repository, GitHub App and store listings.
+// T3's product names (also split by markup, as in `<strong>T3</strong> Code`), sites, repository,
+// GitHub App and store listings.
 const T3_MARK =
-  /T3(?:\s+|-|%20)(?:Code|Connect|Chat)|t3\.(?:codes|chat|tools|gg)|pingdotgg|github\.com\/apps\/t3|(?:apps\.apple|play\.google)\.com/g;
+  /T3(?:<[^>]*>)*(?:\s+|-|%20)(?:<[^>]*>)*(?:Code|Connect|Chat)|t3\.(?:codes|chat|tools|gg)|pingdotgg|github\.com\/apps\/t3|(?:apps\.apple|play\.google)\.com/g;
 
 // T3 marks the bundles may still hold. Each entry says where and why; keep the list short.
 const ALLOWED: ReadonlyArray<{ readonly file: RegExp; readonly mark: RegExp }> = [
   // T3 Chat is T3's own product, named only where the switched-off Connect flow links an account.
   {
     file: /(?:components\/(?:clerk|cloud)\/|cloud\/managedRelayState\.ts|\/relay\/|\/relay\.ts|\/translations\/)/,
-    mark: /^(?:T3(?:\s+|-|%20)Chat|t3\.chat)$/,
+    mark: /^(?:T3(?:<[^>]*>)*(?:\s+|-|%20)(?:<[^>]*>)*Chat|t3\.chat)$/,
   },
   // The t3.json schema id and the link in its description: a file format's identity, written into
   // the schema that editors read, not a link the app opens.
