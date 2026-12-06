@@ -41,7 +41,6 @@ const READS: Record<string, ReadonlyArray<string | RegExp | readonly [string, nu
   "two-turns": ["Jupiter", "Now name a moon of that planet. Just the name.", "Europa"],
 };
 
-/** Opens a finished turn's folded work, then every group inside it. */
 async function openWork(screen: Screen) {
   for (let pass = 0; pass < 3; pass += 1) {
     const folded = screen.container.querySelectorAll<HTMLElement>('button[aria-expanded="false"]');

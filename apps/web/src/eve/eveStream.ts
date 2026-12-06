@@ -17,7 +17,7 @@ const ErrorInfo = Schema.Struct({ code: Schema.String, message: Schema.String })
 /** A value too large for the stream, published separately. */
 const ValueReference = Schema.Struct({ preview: Schema.optional(Schema.String) });
 
-export const EveFact = ForwardCompatibleUnion(
+const EveFact = ForwardCompatibleUnion(
   [
     ignored("session.started"),
     fact(
@@ -175,7 +175,7 @@ export const EveFact = ForwardCompatibleUnion(
 );
 export type EveFact = typeof EveFact.Type;
 
-export const EveProgress = ForwardCompatibleUnion(
+const EveProgress = ForwardCompatibleUnion(
   [
     Schema.Struct({
       type: Schema.Literal("content.delta"),
@@ -191,9 +191,8 @@ export const EveProgress = ForwardCompatibleUnion(
   ],
   "type",
 );
-export type EveProgress = typeof EveProgress.Type;
 
-export const EveStreamLine = Schema.Union([
+const EveStreamLine = Schema.Union([
   Schema.Struct({ at: Schema.DateTimeUtcFromString, facts: Schema.Array(EveFact) }),
   Schema.Struct({ progress: EveProgress }),
   Schema.Struct({ $eve: Schema.String }),
@@ -202,7 +201,6 @@ export type EveStreamLine = typeof EveStreamLine.Type;
 
 export const decodeEveStreamLines = Schema.decodeUnknownSync(Schema.Array(EveStreamLine));
 
-/** Types eve sent that this translation does not know, which an eve upgrade should look at. */
 export const unknownEveTypes = (lines: ReadonlyArray<EveStreamLine>): ReadonlyArray<string> =>
   lines.flatMap((line) => {
     const entries = "facts" in line ? line.facts : "progress" in line ? [line.progress] : [];

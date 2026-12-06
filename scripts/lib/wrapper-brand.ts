@@ -42,7 +42,6 @@ export function rebrand(text: string): string {
   return BRAND.reduce((renamed, [theirs, ours]) => renamed.replace(theirs, ours), text);
 }
 
-/** Renames the product in a module's source, leaving translator notes and compared text as written. */
 export function rebrandModule(code: string): string {
   const kept = code.match(KEPT_AS_WRITTEN) ?? [];
   return code
@@ -116,7 +115,6 @@ export function rebrandCatalog(catalog: Catalog, english: Catalog): Catalog {
   );
 }
 
-/** Renames T3's products in first-party modules and translation catalogs as they are bundled. */
 export function wrapperBrandPlugin() {
   return {
     name: "wrapper:brand",

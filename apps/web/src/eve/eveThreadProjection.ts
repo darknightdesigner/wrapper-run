@@ -30,8 +30,7 @@ const EVE_PROVIDER_INSTANCE_ID = ProviderInstanceId.make("eve");
 const EVE_DRIVER = ProviderDriverKind.make("eve");
 const EVE_PROJECT_ID = ProjectId.make("eve");
 
-/** One eve conversation as its client holds it: the session it opened and every line it read. */
-export interface EveSession {
+interface EveSession {
   readonly sessionId: string;
   readonly title: string;
   readonly lines: ReadonlyArray<EveStreamLine>;
@@ -55,7 +54,6 @@ interface TurnState {
   status: OrchestrationV2Run["status"];
   settledAt: Utc | null;
   userMessageId: MessageId | null;
-  hasUserMessage: boolean;
   stoppedBy: { readonly at: Utc } | null;
   error: EveError | null;
 }
@@ -111,17 +109,14 @@ type Slot =
   | { readonly kind: "call"; readonly call: CallState }
   | { readonly kind: "approval"; readonly approval: InteractionState }
   | { readonly kind: "question"; readonly question: InteractionState }
-  | { readonly kind: "stop"; readonly turn: TurnState }
-  | { readonly kind: "error"; readonly turn: TurnState };
+  | { readonly kind: "end"; readonly turn: TurnState };
 
-/** The text of a finished part: its value, or the preview eve gives when the value is too large. */
 function partText(data: FactData<"content.completed">): string {
   return typeof data.value === "string"
     ? data.value
     : (data.fallbackText ?? data.valueRef?.preview ?? "");
 }
 
-/** Facts eve sent, in order, with the time of the line that carried them. */
 function readSession(lines: ReadonlyArray<EveStreamLine>) {
   const turns = new Map<string, TurnState>();
   const parts = new Map<string, PartState>();
@@ -184,7 +179,6 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
           status: "running",
           settledAt: null,
           userMessageId: null,
-          hasUserMessage: false,
           stoppedBy: null,
           error: null,
         };
@@ -205,11 +199,10 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
           messageId,
           text,
           at,
-          steer: turn.hasUserMessage,
+          steer: turn.userMessageId !== null,
           byAgent: deliveries.get(fact.data.deliveryId)?.channel === "subagent",
         });
         turn.userMessageId ??= messageId;
-        turn.hasUserMessage = true;
         return;
       }
       case "turn.paused": {
@@ -231,13 +224,13 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
             turn.status = "interrupted";
             turn.stoppedBy =
               cause !== undefined && deliveries.get(cause)?.control === "cancel" ? { at } : null;
-            slots.push({ kind: "stop", turn });
+            slots.push({ kind: "end", turn });
             return;
           }
           default:
             turn.status = "failed";
             turn.error = fact.data.error ?? TURN_FAILED;
-            slots.push({ kind: "error", turn });
+            slots.push({ kind: "end", turn });
             return;
         }
       }
@@ -704,7 +697,6 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
         const { part } = slot;
         const turn = turns.get(part.turnId);
         if (part.dropped || (part.runId !== null && abandonedRuns.has(part.runId))) break;
-        // A part its run never ended stays only while its turn runs.
         if (part.completedAt === null && (turn?.settledAt !== null || part.text === "")) break;
         const status = part.interrupted
           ? "interrupted"
@@ -776,20 +768,19 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
         });
         break;
       }
-      case "stop": {
+      case "end": {
         const { turn } = slot;
         const settledAt = turn.settledAt ?? now;
-        if (turn.status === "failed" && turn.error !== null) {
+        if (turn.status === "failed") {
           items.push(
             errorItem(
               base(`error:${turn.turnId}`, turn.turnId, "failed", settledAt, settledAt),
-              turn.error,
+              turn.error ?? TURN_FAILED,
             ),
           );
           break;
         }
         const requestId = `stop-request:${turn.turnId}`;
-        // A stop the person asked for reads as theirs; any other cancel reads as eve's.
         if (turn.stoppedBy !== null) {
           items.push({
             ...base(requestId, turn.turnId, "completed", turn.stoppedBy.at, turn.stoppedBy.at),
@@ -804,17 +795,6 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
           message:
             turn.stoppedBy === null ? RUN_STOPPED_BY_PROVIDER_REASON : RUN_STOPPED_BY_USER_REASON,
         });
-        break;
-      }
-      case "error": {
-        const { turn } = slot;
-        const settledAt = turn.settledAt ?? now;
-        items.push(
-          errorItem(
-            base(`error:${turn.turnId}`, turn.turnId, "failed", settledAt, settledAt),
-            turn.error ?? TURN_FAILED,
-          ),
-        );
         break;
       }
     }

@@ -44,7 +44,6 @@ const T3_MARK = new RegExp(
 );
 const T3_CHAT = /^(?:T3[\s\S]*Chat|t3\.chat)$/;
 
-// T3 marks the bundles may still hold. Each entry says where and why; keep the list short.
 const ALLOWED: ReadonlyArray<{ readonly file: RegExp; readonly mark: RegExp }> = [
   // T3 Chat is T3's own product, named only where the switched-off Connect flow links an account.
   // A translation may name it only where its English message does.
