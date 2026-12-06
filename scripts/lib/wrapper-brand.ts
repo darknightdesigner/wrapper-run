@@ -96,19 +96,24 @@ export function wrapperBrandPlugin() {
     name: "wrapper:brand",
     enforce: "pre" as const,
     transformIndexHtml: rebrand,
-    transform(code: string, id: string) {
-      const file = id.replace(/[?#].*$/, "");
-      if (DEPENDENCY_FILE.test(file)) return undefined;
-      if (CATALOG_FILE.test(file)) {
-        const english = NodeFS.readFileSync(NodePath.join(NodePath.dirname(file), "en.json"));
-        return {
-          code: JSON.stringify(rebrandCatalog(JSON.parse(code), JSON.parse(english.toString()))),
-          map: null,
-        };
-      }
-      if (!SOURCE_FILE.test(file)) return undefined;
-      const renamed = rebrand(code);
-      return renamed === code ? undefined : { code: renamed, map: null };
+    transform: {
+      // GT's compiler hashes each message in a `pre` transform. List this plugin before it, so it
+      // hashes the renamed text, which is the key the catalogs are moved to.
+      order: "pre" as const,
+      handler(code: string, id: string) {
+        const file = id.replace(/[?#].*$/, "");
+        if (DEPENDENCY_FILE.test(file)) return undefined;
+        if (CATALOG_FILE.test(file)) {
+          const english = NodeFS.readFileSync(NodePath.join(NodePath.dirname(file), "en.json"));
+          return {
+            code: JSON.stringify(rebrandCatalog(JSON.parse(code), JSON.parse(english.toString()))),
+            map: null,
+          };
+        }
+        if (!SOURCE_FILE.test(file)) return undefined;
+        const renamed = rebrand(code);
+        return renamed === code ? undefined : { code: renamed, map: null };
+      },
     },
   };
 }

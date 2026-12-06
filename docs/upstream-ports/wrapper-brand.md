@@ -24,7 +24,7 @@ This is our own design: upstream has no white-label seam beyond `APP_BASE_NAME`.
 | `pingdotgg/t3code` | `darknightdesigner/wrapper-run` |
 | `app.t3.codes`     | `app.wrapper.run`               |
 
-GT finds a translation by a hash of its English message, so a renamed message would lose its translation. The plugin therefore also rewrites each translation catalog as it is bundled: it renames the text and moves the entry to the key GT computes for the renamed English. It throws if an entry cannot be moved (a message that names the product and also has a GT `context`); name the product through a variable in that message.
+GT finds a translation by a hash of its English message, so a renamed message would lose its translation. The plugin therefore also rewrites each translation catalog as it is bundled: it renames the text and moves the entry to the key GT computes for the renamed English. The plugin has to be listed before GT's compiler, which bakes those keys into the production build. It throws if an entry cannot be moved (a message that names the product and also has a GT `context`); name the product through a variable in that message.
 
 Consequences to know:
 
