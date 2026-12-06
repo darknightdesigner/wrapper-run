@@ -171,6 +171,26 @@ source is named in each row.
 5. **A place in the sidebar.** Follow the linked-environment pattern: an "eve" group whose threads
    open in a pane like `LinkedThreadPane`, listed from the cloud's chat rows.
 
+### What the final review flagged for the live hookup
+
+An independent review approved the translator and listed these. None matters until a live stream
+exists; each needs handling then.
+
+1. **A stream replayed from the start duplicates rows.** Messages, tool calls and stop rows are
+   added again under the same row ids. On reconnect the lines must replace what was there, not be
+   appended.
+2. **A streamed chunk with no kind is treated as reply text.** eve's own client ignores such a
+   chunk. A view that joins in the middle of a thinking block would briefly show that thinking as
+   reply text until the part finishes.
+3. **An approval or question still open when its turn ends stays "waiting".** An open tool call in
+   the same spot correctly becomes interrupted. The hand-built stop test only covers the case where
+   eve closes the approval itself.
+4. **An approval for a call from an abandoned model run still draws.** Only the call is hidden.
+5. **A pending `save_file` approval is labelled "Command approval" with a terminal icon.**
+6. **The browser test only checks that text is present,** after expanding all folded work. It would
+   still pass if a reply were wrongly folded away or a failed tool lost its red state. The unit
+   tests cover statuses and hidden text.
+
 ## Re-recording after an eve upgrade
 
 The recorder lives with the fixtures outside this repo (`eve-fixtures/scripts/`, see its README).
