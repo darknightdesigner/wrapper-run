@@ -27,7 +27,7 @@ This is our own design: upstream has no white-label seam beyond `APP_BASE_NAME`.
 GT finds a translation by a hash of its English message, so a renamed message would lose its translation. The plugin therefore also rewrites each translation catalog as it is bundled: it renames the text and moves the entry to the key GT computes for the renamed English. Three details keep that true:
 
 - The plugin is listed before GT's compiler, which bakes those keys into the production build.
-- A message's `context` (a note only translators read) is part of its key, so the plugin leaves GT's notes as written: `gt({ context: … })`, `msg({ context: … })` and `<T context=…>`. A `context` field or prop of anything else is visible text and is renamed.
+- A message's `context` (a note only translators read) is part of its key, so the plugin leaves GT's notes as written: the `context` key of `gt({ … })` or `msg({ … })`, and the `context` prop of `<T>`. A `context` field or prop of anything else is visible text and is renamed.
 - It throws if an entry cannot be moved, which happens when one message both names the product and has a `context`. Name the product through a variable in that message.
 
 Consequences to know:

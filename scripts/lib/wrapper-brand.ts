@@ -17,9 +17,9 @@ const BRAND: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 // GT hashes a message together with its `context`, a note only translators read. Left as written,
 // a message that does not itself name the product keeps the key its translations are stored under.
-// Only GT's own note forms match: `gt({ context: … })`, `msg({ context: … })` and `<T context=…>`.
+// Only GT's own notes match: a `context` key of `gt({ … })` or `msg({ … })`, or prop of `<T …>`.
 const TRANSLATOR_NOTE =
-  /(?:\b(?:gt|msg)\(\s*\{\s*context:|<T\s+context=)\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`]*`)/;
+  /(?:\b(?:gt|msg)\(\s*\{[^{}]*?\bcontext:|<T\s[^<>]*?\bcontext=)\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`]*`)/;
 // Text the app writes to disk and later reads back to recognise its own files. Renamed, files an
 // earlier build wrote would look foreign, so each ships exactly as upstream wrote it.
 export const COMPARED_AS_WRITTEN: ReadonlyArray<string> = [

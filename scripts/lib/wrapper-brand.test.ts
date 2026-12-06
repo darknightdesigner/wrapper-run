@@ -155,7 +155,7 @@ it("ships each value the app reads back exactly as upstream wrote it", () => {
 
 it("renames whole product names in visible text only", () => {
   expect(rebrand("T3 Codex, T3 Codes, T3 Connector")).toBe("T3 Codex, Wrappers, T3 Connector");
-  expect(rebrandModule('<Header context="T3 Code" />; gt({ context: "names T3 Code" })`Hi`')).toBe(
-    '<Header context="Wrapper" />; gt({ context: "names T3 Code" })`Hi`',
-  );
+  expect(
+    rebrandModule('<Header context="T3 Code" />; gt({ id: "hi", context: "names T3 Code" })`Hi`'),
+  ).toBe('<Header context="Wrapper" />; gt({ id: "hi", context: "names T3 Code" })`Hi`');
 });
