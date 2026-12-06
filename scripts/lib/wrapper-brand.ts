@@ -5,14 +5,16 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 // Source keeps upstream's copy and links so merges stay clean; the shipped app must not carry T3's
-// marks or send people to T3's sites (TRADEMARK.md). See docs/upstream-ports/wrapper-brand.md.
+// marks or send people to T3's repository (TRADEMARK.md). See docs/upstream-ports/wrapper-brand.md.
 const BRAND: ReadonlyArray<readonly [RegExp, string]> = [
-  // No closing boundary: translations inflect the name ("T3 Codes").
-  [/\bT3\s+Code/g, "Wrapper"],
-  [/\bT3\s+Connect/g, "Wrapper Connect"],
+  // Translations inflect and compound the name ("T3 Codes", "T3-Code-Server"); links encode its space.
+  [/\bT3(?:\s+|-|%20)Code/g, "Wrapper"],
+  [/\bT3(\s+|-|%20)Connect/g, "Wrapper$1Connect"],
   [/\bpingdotgg\/t3code\b/g, "darknightdesigner/wrapper-run"],
-  [/\bapp\.t3\.codes\b/g, "app.wrapper.run"],
 ];
+// GT hashes a message together with its `context`, a note only translators read. Left as written,
+// a message that does not itself name the product keeps the key its translations are stored under.
+export const TRANSLATOR_NOTE = /\bcontext[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`]*`)/g;
 
 const CATALOG_FILE = /[\\/]i18n[\\/]translations[\\/][^\\/]+\.json$/;
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
@@ -23,6 +25,15 @@ type Catalog = Readonly<Record<string, unknown>>;
 
 export function rebrand(text: string): string {
   return BRAND.reduce((renamed, [theirs, ours]) => renamed.replace(theirs, ours), text);
+}
+
+/** Renames the product in a module's source, leaving translator notes as written. */
+export function rebrandModule(code: string): string {
+  const notes = code.match(TRANSLATOR_NOTE) ?? [];
+  return code
+    .split(TRANSLATOR_NOTE)
+    .map((rest, index) => rebrand(rest) + (notes[index] ?? ""))
+    .join("");
 }
 
 const sortedKeys = (_key: string, value: unknown) =>
@@ -111,7 +122,7 @@ export function wrapperBrandPlugin() {
           };
         }
         if (!SOURCE_FILE.test(file)) return undefined;
-        const renamed = rebrand(code);
+        const renamed = rebrandModule(code);
         return renamed === code ? undefined : { code: renamed, map: null };
       },
     },

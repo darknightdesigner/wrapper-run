@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 
-import { rebrand, rebrandCatalog } from "./wrapper-brand.ts";
+import { rebrandCatalog, rebrandModule, TRANSLATOR_NOTE } from "./wrapper-brand.ts";
 
 const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../..");
 // What the web and desktop apps bundle: their own source and the workspace packages they import.
@@ -24,17 +24,21 @@ const CATALOG_DIRECTORIES = [
   "apps/web/src/i18n/translations",
   "apps/desktop/src/i18n/translations",
 ];
-const T3_MARK = /T3\s+(?:Code|Connect|Chat)|t3\.(?:codes|chat|tools|gg)|pingdotgg/g;
+const T3_MARK = /T3(?:\s+|-|%20)(?:Code|Connect|Chat)|t3\.(?:codes|chat|tools|gg)|pingdotgg/g;
 
 // T3 marks the bundles may still hold. Each entry says where and why; keep the list short.
 const ALLOWED: ReadonlyArray<{ readonly file: RegExp; readonly mark: RegExp }> = [
   // T3 Chat is T3's own product, named only where the switched-off Connect flow links an account.
   {
     file: /(?:components\/(?:clerk|cloud)\/|cloud\/managedRelayState\.ts|\/relay\/|\/relay\.ts|\/translations\/)/,
-    mark: /^(?:T3\s+Chat|t3\.chat)$/,
+    mark: /^(?:T3(?:\s+|-|%20)Chat|t3\.chat)$/,
   },
-  // File format and extension identifiers, not links the app opens.
+  // The t3.json schema id is a file format identifier, not a link the app opens.
   { file: /contracts\/src\/t3ProjectFile\.ts$/, mark: /^t3\.codes$/ },
+  // Open decision: copied thread and pairing links still use T3's hosted app. The origin is a
+  // contract with the server, the mobile apps and their universal links, so it cannot be renamed
+  // in the client bundles alone. See docs/upstream-ports/wrapper-brand.md.
+  { file: /shared\/src\/connectAuth\.ts$/, mark: /^t3\.codes$/ },
 ];
 
 const sourceFiles = (path: string): ReadonlyArray<string> =>
@@ -67,7 +71,8 @@ const marksLeftIn = (roots: ReadonlyArray<string>, shipped: (text: string) => st
   );
 
 it("leaves no T3 product name or link in what the web and desktop apps ship", () => {
-  expect(marksLeftIn(SHIPPED_SOURCES, rebrand)).toEqual([]);
+  const shipped = (source: string) => rebrandModule(source).replace(TRANSLATOR_NOTE, "");
+  expect(marksLeftIn(SHIPPED_SOURCES, shipped)).toEqual([]);
   expect(marksLeftIn(SHIPPED_AS_WRITTEN, (text) => text)).toEqual([]);
 });
 
