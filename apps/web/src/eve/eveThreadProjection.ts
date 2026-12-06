@@ -42,6 +42,12 @@ type FactData<Type extends string> = Fact<Type>["data"];
 type Utc = DateTime.Utc;
 type FactScope = Fact<"call.requested">["scope"];
 type DeliverySource = NonNullable<FactData<"delivery.admitted">["source"]>;
+type EveError = NonNullable<FactData<"turn.settled">["error"]>;
+
+// eve's own `failure` selector falls back to these codes; its English sentences would need
+// translating, so the error row shows the code.
+const TURN_FAILED: EveError = { code: "TURN_FAILED", message: "" };
+const SESSION_FAILED: EveError = { code: "SESSION_FAILED", message: "" };
 
 interface TurnState {
   readonly turnId: string;
@@ -51,13 +57,13 @@ interface TurnState {
   userMessageId: MessageId | null;
   hasUserMessage: boolean;
   stoppedBy: { readonly at: Utc } | null;
-  error: FactData<"turn.settled">["error"] | null;
+  error: EveError | null;
 }
 
 interface PartState {
   readonly partId: string;
   readonly turnId: string;
-  readonly kind: "text" | "reasoning";
+  kind: "text" | "reasoning";
   readonly startedAt: Utc;
   text: string;
   isReply: boolean;
@@ -79,6 +85,7 @@ interface CallState {
   readonly turnId: string;
   readonly capability: FactData<"call.requested">["capability"];
   readonly input: unknown;
+  readonly inputError: FactData<"call.requested">["inputError"];
   readonly requestedAt: Utc;
   startedAt: Utc | null;
   settled: (FactData<"call.settled"> & { readonly at: Utc }) | null;
@@ -119,7 +126,7 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
   const deliveries = new Map<string, DeliverySource>();
   const slots: Array<Slot> = [];
   const models = new Map<string, string>();
-  let sessionError: FactData<"session.ended">["error"] | null = null;
+  let sessionError: EveError | null = null;
   let firstAt: Utc | null = null;
   let lastAt: Utc | null = null;
   let currentTurnId: string | null = null;
@@ -210,14 +217,25 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
           }
           default:
             turn.status = "failed";
-            turn.error = fact.data.error ?? null;
+            turn.error = fact.data.error ?? TURN_FAILED;
             slots.push({ kind: "error", turn });
             return;
         }
       }
-      case "session.ended":
-        if (fact.data.outcome === "failed") sessionError = fact.data.error ?? null;
+      case "session.ended": {
+        if (fact.data.outcome !== "failed") return;
+        const error = fact.data.error ?? SESSION_FAILED;
+        // A failing session ends its turn cancelled; eve's `failure(view, turnId)` reads the
+        // session's error for that turn, so it fails here instead of reading as a stop.
+        const lastTurn = [...turns.values()].at(-1);
+        if (lastTurn?.status === "interrupted" && lastTurn.stoppedBy === null) {
+          lastTurn.status = "failed";
+          lastTurn.error = error;
+        } else {
+          sessionError = error;
+        }
         return;
+      }
       case "model.started": {
         const turn = turnOf(fact.scope);
         if (turn !== undefined && !models.has(turn.turnId)) {
@@ -226,8 +244,11 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
         return;
       }
       case "content.completed": {
-        const part = openPart(fact.data.partId, fact.data.kind, turnOf(fact.scope), at);
+        const { kind } = fact.data;
+        const part = openPart(fact.data.partId, kind, turnOf(fact.scope), at);
         if (part === undefined) return;
+        // The record that announced the part's kind can be missing; the finished part says it.
+        if (kind === "text" || kind === "reasoning") part.kind = kind;
         part.text = partText(fact.data);
         part.isReply = fact.data.phase === "reply";
         part.interrupted = fact.data.interrupted === true;
@@ -242,6 +263,7 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
           turnId: turn.turnId,
           capability: fact.data.capability,
           input: fact.data.input ?? fact.data.inputRef?.preview ?? null,
+          inputError: fact.data.inputError,
           requestedAt: at,
           startedAt: null,
           settled: null,
@@ -419,7 +441,10 @@ function callStatus(
   // eve's own `callState` reads interrupted and abandoned calls as cancelled, anything else as failed.
   switch (settled.outcome) {
     case "completed": {
-      const bash = decodeBashOutput(output);
+      const bash =
+        eveToolProjectionKind(call) === "command_execution"
+          ? decodeBashOutput(output)
+          : Option.none();
       // eve's bash completes when the command exits non-zero; T3 shows it failed, as `openCodeCommandFailed` does.
       return Option.isSome(bash) && bash.value.exitCode !== 0 ? "failed" : "completed";
     }
@@ -471,13 +496,28 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
     updatedAt: completedAt ?? startedAt,
   });
 
+  // eve's `callOutputSource`: a completed call can point at the call that carries its output.
+  const outputSource = (call: CallState): CallState | undefined => {
+    const seen = new Set<string>();
+    let current: CallState | undefined = call;
+    while (current !== undefined && !seen.has(current.callId)) {
+      seen.add(current.callId);
+      const settled = current.settled;
+      if (settled?.outcome !== "completed" || settled.outputOf === undefined) return current;
+      current = calls.get(settled.outputOf.callId);
+    }
+    return undefined;
+  };
+
   const outputOf = (call: CallState): unknown => {
-    const settled = call.settled;
-    if (settled === null) return undefined;
-    if (settled.output !== undefined) return settled.output;
-    if (settled.outputRef?.preview !== undefined) return settled.outputRef.preview;
-    const carrier = settled.outputOf === undefined ? undefined : calls.get(settled.outputOf.callId);
-    return carrier?.settled?.output ?? settled.error?.message;
+    if (call.settled === null) return undefined;
+    const source = outputSource(call)?.settled;
+    return (
+      source?.output ??
+      source?.outputRef?.preview ??
+      call.settled.error?.message ??
+      call.inputError?.message
+    );
   };
 
   const callItem = (call: CallState): OrchestrationV2TurnItem => {
@@ -698,6 +738,15 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
       case "stop": {
         const { turn } = slot;
         const settledAt = turn.settledAt ?? now;
+        if (turn.status === "failed" && turn.error !== null) {
+          items.push(
+            errorItem(
+              base(`error:${turn.turnId}`, turn.turnId, "failed", settledAt, settledAt),
+              turn.error,
+            ),
+          );
+          break;
+        }
         const requestId = `stop-request:${turn.turnId}`;
         // A stop the person asked for reads as theirs; any other cancel reads as eve's.
         if (turn.stoppedBy !== null) {
@@ -720,10 +769,10 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
         const { turn } = slot;
         const settledAt = turn.settledAt ?? now;
         items.push(
-          errorItem(base(`error:${turn.turnId}`, turn.turnId, "failed", settledAt, settledAt), {
-            code: turn.error?.code ?? "TURN_FAILED",
-            message: turn.error?.message ?? "",
-          }),
+          errorItem(
+            base(`error:${turn.turnId}`, turn.turnId, "failed", settledAt, settledAt),
+            turn.error ?? TURN_FAILED,
+          ),
         );
         break;
       }
@@ -832,7 +881,7 @@ function errorItem(
     ...common,
     type: "error",
     failure: {
-      class: "unknown",
+      class: "provider_error",
       message: (error.message.trim() || error.code).slice(0, 4_096),
       code: error.code.slice(0, 128),
       retryable: null,

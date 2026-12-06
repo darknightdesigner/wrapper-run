@@ -213,11 +213,37 @@ describe("eveThreadProjection", () => {
     ]);
   });
 
-  // Not recorded yet: the endings eve 1.7 declares for a stop while an approval is open.
+  // Not recorded yet: the endings eve 1.7 declares for a turn cancelled while an approval is open.
+  const sessionFailed = {
+    type: "session.ended",
+    data: { outcome: "failed", error: { code: "SESSION_BROKE", message: "The sandbox died." } },
+  };
   it.each([
-    ["the person stopped it", { deliveryId: "cancel-1" }, [RUN_STOPPED_BY_USER_REASON]],
-    ["eve ended it", { turnId: "turn_0" }, [RUN_STOPPED_BY_PROVIDER_REASON]],
-  ])("a turn cancelled while an approval waits, when %s", (_case, cause, stopMessages) => {
+    {
+      when: "the person stopped it",
+      cause: { deliveryId: "cancel-1" },
+      after: [],
+      run: "interrupted",
+      rows: [
+        ["run_interrupt_request", RUN_STOPPED_BY_USER_REASON],
+        ["run_interrupt_result", RUN_STOPPED_BY_USER_REASON],
+      ],
+    },
+    {
+      when: "eve ended it",
+      cause: { turnId: "turn_0" },
+      after: [],
+      run: "interrupted",
+      rows: [["run_interrupt_result", RUN_STOPPED_BY_PROVIDER_REASON]],
+    },
+    {
+      when: "the session failed",
+      cause: { turnId: "turn_0" },
+      after: [sessionFailed],
+      run: "failed",
+      rows: [["error", "The sandbox died."]],
+    },
+  ])("a turn cancelled while an approval waits, when $when", ({ cause, after, run, rows }) => {
     const { rawLines } = eveFixture("approval-declined");
     const paused = rawLines.findIndex((line) => JSON.stringify(line).includes('"turn.paused"'));
     const at = "2026-12-06T06:28:30.000Z";
@@ -242,6 +268,7 @@ describe("eveThreadProjection", () => {
               data: { callId: "toolu_fixture_2", outcome: "interrupted", reason: "turn-cancelled" },
             },
             { type: "turn.settled", data: { turnId: "turn_0", outcome: "cancelled", cause } },
+            ...after,
           ],
         },
       ]),
@@ -250,15 +277,16 @@ describe("eveThreadProjection", () => {
       projection.turnItems.filter((item) => item.type === type).map((item) => item.status);
     expect(statusOf("approval_request")).toEqual(["cancelled"]);
     expect(statusOf("dynamic_tool")).toEqual(["interrupted"]);
-    expect(projection.runs.map((run) => run.status)).toEqual(["interrupted"]);
+    expect(projection.runs.map((entry) => entry.status)).toEqual([run]);
     expect(
       projection.turnItems.flatMap((item) =>
-        item.type === "run_interrupt_result" ? [item.message] : [],
+        item.type === "run_interrupt_request" || item.type === "run_interrupt_result"
+          ? [[item.type, item.message]]
+          : item.type === "error"
+            ? [[item.type, item.failure.message]]
+            : [],
       ),
-    ).toEqual(stopMessages);
-    expect(projection.turnItems.some((item) => item.type === "run_interrupt_request")).toBe(
-      "deliveryId" in cause,
-    );
+    ).toEqual(rows);
   });
 
   it("shows a failed turn's error where the reply would be", () => {

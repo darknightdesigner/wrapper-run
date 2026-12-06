@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 // The fields below mirror eve 1.7's declared event types (`eve/dist/src/protocol/session-events`):
 // what eve marks optional stays optional, and its open sets (outcomes, kinds, phases) stay strings.
-// A fact type listed here must decode in full; a type eve adds later decodes as unknown.
+// Every 1.7 type is listed and must decode in full; a type a later eve adds decodes as unknown.
 
 const Scope = Schema.optional(Schema.Struct({ turnId: Schema.optional(Schema.String) }));
 
@@ -73,7 +73,10 @@ export const EveFact = ForwardCompatibleUnion(
     ),
     ignored("model.requested"),
     fact("model.started", Schema.Struct({ runId: Schema.String, modelId: Schema.String })),
+    ignored("model.retried"),
     ignored("model.settled"),
+    ignored("context.started"),
+    ignored("context.settled"),
     fact(
       "content.completed",
       Schema.Struct({
@@ -99,6 +102,7 @@ export const EveFact = ForwardCompatibleUnion(
         }),
         input: Schema.optional(Schema.Unknown),
         inputRef: Schema.optional(ValueReference),
+        inputError: Schema.optional(ErrorInfo),
       }),
     ),
     fact("call.started", Schema.Struct({ callId: Schema.String })),
