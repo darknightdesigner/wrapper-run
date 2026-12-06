@@ -63,12 +63,15 @@ interface TurnState {
 interface PartState {
   readonly partId: string;
   readonly turnId: string;
+  readonly runId: string | null;
   kind: "text" | "reasoning";
   readonly startedAt: Utc;
   text: string;
   isReply: boolean;
   interrupted: boolean;
   completedAt: Utc | null;
+  /** eve's client drops a part its model run ended without finishing, or that became a file. */
+  dropped: boolean;
 }
 
 interface InteractionState {
@@ -83,6 +86,7 @@ interface InteractionState {
 interface CallState {
   readonly callId: string;
   readonly turnId: string;
+  readonly runId: string | null;
   readonly capability: FactData<"call.requested">["capability"];
   readonly input: unknown;
   readonly inputError: FactData<"call.requested">["inputError"];
@@ -126,6 +130,8 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
   const deliveries = new Map<string, DeliverySource>();
   const slots: Array<Slot> = [];
   const models = new Map<string, string>();
+  const abandonedRuns = new Set<string>();
+  const otherKindParts = new Set<string>();
   let sessionError: EveError | null = null;
   let firstAt: Utc | null = null;
   let lastAt: Utc | null = null;
@@ -133,19 +139,32 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
 
   const turnOf = (scope: FactScope) => turns.get(scope?.turnId ?? currentTurnId ?? "");
 
-  const openPart = (partId: string, kind: string, turn: TurnState | undefined, at: Utc) => {
+  const openPart = (
+    partId: string,
+    kind: string,
+    runId: string | undefined,
+    turn: TurnState | undefined,
+    at: Utc,
+  ) => {
     const existing = parts.get(partId);
-    if (existing !== undefined || turn === undefined) return existing;
-    if (kind !== "text" && kind !== "reasoning") return undefined;
+    if (existing !== undefined || turn === undefined || otherKindParts.has(partId)) {
+      return existing;
+    }
+    if (kind !== "text" && kind !== "reasoning") {
+      otherKindParts.add(partId);
+      return undefined;
+    }
     const part: PartState = {
       partId,
       turnId: turn.turnId,
+      runId: runId ?? null,
       kind,
       startedAt: at,
       text: "",
       isReply: false,
       interrupted: false,
       completedAt: null,
+      dropped: false,
     };
     parts.set(partId, part);
     slots.push({ kind: "part", part });
@@ -227,10 +246,13 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
         const error = fact.data.error ?? SESSION_FAILED;
         // A failing session ends its turn cancelled; eve's `failure(view, turnId)` reads the
         // session's error for that turn, so it fails here instead of reading as a stop.
-        const lastTurn = [...turns.values()].at(-1);
-        if (lastTurn?.status === "interrupted" && lastTurn.stoppedBy === null) {
-          lastTurn.status = "failed";
-          lastTurn.error = error;
+        const failedTurn =
+          fact.data.cause?.turnId === undefined
+            ? [...turns.values()].at(-1)
+            : turns.get(fact.data.cause.turnId);
+        if (failedTurn?.status === "interrupted" && failedTurn.stoppedBy === null) {
+          failedTurn.status = "failed";
+          failedTurn.error = error;
         } else {
           sessionError = error;
         }
@@ -243,12 +265,21 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
         }
         return;
       }
+      case "model.settled":
+        // As eve's client folds it: a run's unfinished parts go when the run ends, and an
+        // abandoned run's work is hidden, since a new run tries again.
+        for (const part of parts.values()) {
+          if (part.runId === fact.data.runId && part.completedAt === null) part.dropped = true;
+        }
+        if (fact.data.outcome === "abandoned") abandonedRuns.add(fact.data.runId);
+        return;
       case "content.completed": {
         const { kind } = fact.data;
-        const part = openPart(fact.data.partId, kind, turnOf(fact.scope), at);
+        const part = openPart(fact.data.partId, kind, fact.data.runId, turnOf(fact.scope), at);
         if (part === undefined) return;
         // The record that announced the part's kind can be missing; the finished part says it.
         if (kind === "text" || kind === "reasoning") part.kind = kind;
+        else part.dropped = true;
         part.text = partText(fact.data);
         part.isReply = fact.data.phase === "reply";
         part.interrupted = fact.data.interrupted === true;
@@ -261,6 +292,7 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
         const call: CallState = {
           callId: fact.data.callId,
           turnId: turn.turnId,
+          runId: fact.data.owner.runId ?? null,
           capability: fact.data.capability,
           input: fact.data.input ?? fact.data.inputRef?.preview ?? null,
           inputError: fact.data.inputError,
@@ -336,11 +368,12 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
     const progress = line.progress;
     if (isUnknownUnionMember(progress) || progress.type !== "content.delta") continue;
     const turn = turns.get(currentTurnId ?? "");
-    const part = openPart(progress.data.partId, progress.data.kind ?? "text", turn, lastAt);
-    if (part !== undefined && part.completedAt === null) part.text += progress.data.delta;
+    const { partId, kind, delta } = progress.data;
+    const part = openPart(partId, kind ?? "text", progress.scope?.runId, turn, lastAt);
+    if (part !== undefined && part.completedAt === null) part.text += delta;
   }
 
-  return { turns, calls, slots, models, sessionError, firstAt, lastAt };
+  return { turns, calls, slots, models, abandonedRuns, sessionError, firstAt, lastAt };
 }
 
 function stringField(input: unknown, key: string): string | undefined {
@@ -406,7 +439,7 @@ function taskSteps(call: CallState): ReadonlyArray<OrchestrationV2PlanStep> | nu
   });
 }
 
-/** Which of T3's item kinds an eve tool becomes, as `openCodeToolProjectionKind` decides it. */
+/** Which of T3's item kinds an eve tool becomes; only tools with a recorded sample get their own. */
 function eveToolProjectionKind(
   call: CallState,
 ): "command_execution" | "file_change" | "subagent" | "dynamic_tool" {
@@ -449,7 +482,6 @@ function callStatus(
       return Option.isSome(bash) && bash.value.exitCode !== 0 ? "failed" : "completed";
     }
     case "rejected":
-    case "abandoned":
       return "cancelled";
     case "interrupted":
       return "interrupted";
@@ -465,7 +497,9 @@ function interactionStatus(interaction: InteractionState): OrchestrationV2TurnIt
 }
 
 export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadProjection {
-  const { turns, calls, slots, models, sessionError, firstAt, lastAt } = readSession(session.lines);
+  const { turns, calls, slots, models, abandonedRuns, sessionError, firstAt, lastAt } = readSession(
+    session.lines,
+  );
   const threadId = ThreadId.make(session.sessionId);
   const now = lastAt ?? DateTime.makeUnsafe(0);
   const modelSelectionOf = (turnId: string | null) => ({
@@ -583,8 +617,9 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
     const questionId = question.interactionId;
     const options = question.request.options ?? [];
     const response = question.settled?.response;
+    const optionId = stringField(response, "optionId");
     const answer =
-      response?.text ?? options.find((option) => option.id === response?.optionId)?.label;
+      stringField(response, "text") ?? options.find((option) => option.id === optionId)?.label;
     return {
       ...base(
         id,
@@ -595,11 +630,11 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
       ),
       type: "user_input_request",
       requestId: RuntimeRequestId.make(questionId),
-      // eve asks one question per interaction, with no header; the fallbacks are OpenCode's.
+      // eve asks one question per interaction; the fallbacks are OpenCode's.
       questions: [
         {
           id: questionId,
-          header: "Question 1",
+          header: question.request.title?.trim() || "Question 1",
           question: question.request.prompt,
           options: options.map((option) => ({
             label: option.label,
@@ -623,6 +658,10 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
     };
   };
 
+  // eve's client hides an abandoned call and the work of an abandoned run.
+  const hiddenCall = (call: CallState) =>
+    call.settled?.outcome === "abandoned" || (call.runId !== null && abandonedRuns.has(call.runId));
+
   // As Claude's adapter does for TaskCreate, TaskUpdate and TaskList: each call keeps its own row,
   // and one task list per turn shows the latest list, placed where the first change landed.
   const taskListByTurn = new Map<
@@ -630,7 +669,7 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
     { readonly firstCallId: string; steps: ReadonlyArray<OrchestrationV2PlanStep>; at: Utc }
   >();
   for (const slot of slots) {
-    if (slot.kind !== "call") continue;
+    if (slot.kind !== "call" || hiddenCall(slot.call)) continue;
     const steps = taskSteps(slot.call);
     const at = slot.call.settled?.at;
     if (steps === null || at === undefined) continue;
@@ -645,6 +684,7 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
 
   const items: Array<OrchestrationV2TurnItem> = [];
   for (const slot of slots) {
+    if (slot.kind === "call" && hiddenCall(slot.call)) continue;
     switch (slot.kind) {
       case "user":
         items.push({
@@ -663,7 +703,8 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
       case "part": {
         const { part } = slot;
         const turn = turns.get(part.turnId);
-        // A part that never completed is dropped once its turn ends, as eve's client drops it.
+        if (part.dropped || (part.runId !== null && abandonedRuns.has(part.runId))) break;
+        // A part its run never ended stays only while its turn runs.
         if (part.completedAt === null && (turn?.settledAt !== null || part.text === "")) break;
         const status = part.interrupted
           ? "interrupted"

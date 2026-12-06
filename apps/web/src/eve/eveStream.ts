@@ -22,7 +22,11 @@ export const EveFact = ForwardCompatibleUnion(
     ignored("session.started"),
     fact(
       "session.ended",
-      Schema.Struct({ outcome: Schema.String, error: Schema.optional(ErrorInfo) }),
+      Schema.Struct({
+        outcome: Schema.String,
+        cause: Schema.optional(Schema.Struct({ turnId: Schema.optional(Schema.String) })),
+        error: Schema.optional(ErrorInfo),
+      }),
     ),
     fact(
       "delivery.admitted",
@@ -74,13 +78,14 @@ export const EveFact = ForwardCompatibleUnion(
     ignored("model.requested"),
     fact("model.started", Schema.Struct({ runId: Schema.String, modelId: Schema.String })),
     ignored("model.retried"),
-    ignored("model.settled"),
+    fact("model.settled", Schema.Struct({ runId: Schema.String, outcome: Schema.String })),
     ignored("context.started"),
     ignored("context.settled"),
     fact(
       "content.completed",
       Schema.Struct({
         partId: Schema.String,
+        runId: Schema.optional(Schema.String),
         kind: Schema.String,
         phase: Schema.String,
         value: Schema.optional(Schema.Unknown),
@@ -93,7 +98,10 @@ export const EveFact = ForwardCompatibleUnion(
       "call.requested",
       Schema.Struct({
         callId: Schema.String,
-        owner: Schema.Struct({ callId: Schema.optional(Schema.String) }),
+        owner: Schema.Struct({
+          runId: Schema.optional(Schema.String),
+          callId: Schema.optional(Schema.String),
+        }),
         capability: Schema.Struct({
           kind: Schema.String,
           name: Schema.String,
@@ -126,6 +134,7 @@ export const EveFact = ForwardCompatibleUnion(
         request: Schema.Struct({
           kind: Schema.String,
           prompt: Schema.String,
+          title: Schema.optional(Schema.String),
           options: Schema.optional(
             Schema.Array(
               Schema.Struct({
@@ -144,12 +153,7 @@ export const EveFact = ForwardCompatibleUnion(
       Schema.Struct({
         interactionId: Schema.String,
         outcome: Schema.String,
-        response: Schema.optional(
-          Schema.Struct({
-            optionId: Schema.optional(Schema.String),
-            text: Schema.optional(Schema.String),
-          }),
-        ),
+        response: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
       }),
     ),
     ignored("response.submitted"),
@@ -180,6 +184,7 @@ export const EveProgress = ForwardCompatibleUnion(
         delta: Schema.String,
         kind: Schema.optional(Schema.String),
       }),
+      scope: Schema.optional(Schema.Struct({ runId: Schema.optional(Schema.String) })),
     }),
     ignored("call.input"),
     ignored("call.progress"),

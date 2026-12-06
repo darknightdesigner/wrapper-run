@@ -289,6 +289,54 @@ describe("eveThreadProjection", () => {
     ).toEqual(rows);
   });
 
+  it("shows only the retry of a model run eve abandoned after it started writing", () => {
+    const { rawLines } = eveFixture("plain-text");
+    const started = rawLines.findIndex((line) => JSON.stringify(line).includes('"model.started"'));
+    const scope = { turnId: "turn_0" };
+    const at = "2026-12-06T06:26:09.000Z";
+    const projection = eveThreadProjection({
+      sessionId: "retried",
+      title: "retried",
+      lines: decodeEveStreamLines([
+        ...rawLines.slice(0, started + 1),
+        {
+          at,
+          facts: [
+            {
+              type: "content.completed",
+              data: {
+                partId: "run_0.0",
+                runId: "run_0",
+                kind: "text",
+                phase: "narration",
+                value: "Let me check",
+              },
+              scope,
+            },
+            { type: "model.settled", data: { runId: "run_0", outcome: "abandoned" }, scope },
+            {
+              type: "content.completed",
+              data: {
+                partId: "run_1.0",
+                runId: "run_1",
+                kind: "text",
+                phase: "reply",
+                value: "Done.",
+              },
+              scope,
+            },
+            { type: "turn.settled", data: { turnId: "turn_0", outcome: "completed" }, scope },
+          ],
+        },
+      ]),
+    });
+    expect(
+      projection.turnItems.flatMap((item) =>
+        item.type === "assistant_message" ? [item.text] : [],
+      ),
+    ).toEqual(["Done."]);
+  });
+
   it("shows a failed turn's error where the reply would be", () => {
     const { projection } = eveFixture("turn-error");
     expect(itemsOf("turn-error", "assistant_message")).toEqual([]);
