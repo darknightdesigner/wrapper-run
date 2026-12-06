@@ -1,0 +1,842 @@
+{
+  "scenario": "subagent",
+  "about": "The built-in agent tool runs one child session; the store follows children.",
+  "eveVersion": "1.7.0",
+  "streamVersion": 27,
+  "source": "GET /eve/v1/session/:sessionId/stream, every NDJSON line in arrival order, parsed one JSON value per line and otherwise unchanged",
+  "lines": [
+    {
+      "$eve": "heartbeat"
+    },
+    {
+      "at": "2026-12-06T06:29:06.740Z",
+      "facts": [
+        {
+          "data": {
+            "runtime": {
+              "agentId": "eve-chat-template",
+              "agentName": "eve-chat-template",
+              "eveVersion": "1.7.0"
+            }
+          },
+          "type": "session.started"
+        },
+        {
+          "data": {
+            "deliveryId": "b0afc312-754d-4063-8bb5-9d1bc7120e91",
+            "principal": {
+              "id": "local-dev",
+              "type": "local-dev"
+            },
+            "source": {
+              "channel": "channel:eve"
+            }
+          },
+          "type": "delivery.admitted"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:06.740Z",
+      "facts": [
+        {
+          "data": {
+            "cause": {
+              "deliveryId": "b0afc312-754d-4063-8bb5-9d1bc7120e91"
+            },
+            "follows": null,
+            "trace": {
+              "decision": {
+                "action": "record",
+                "recordInputs": true,
+                "recordOutputs": true
+              },
+              "spanId": "c17491e3fed4d924",
+              "traceFlags": 1,
+              "traceId": "024ab88818a40a7f2151c3de36603864"
+            },
+            "turnId": "turn_0"
+          },
+          "type": "turn.started",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "deliveryId": "b0afc312-754d-4063-8bb5-9d1bc7120e91",
+            "parts": [
+              {
+                "kind": "text",
+                "text": "Use the agent tool to run one subagent that works out 17 * 23 without tools. Then reply with the result in one line."
+              }
+            ],
+            "turnId": "turn_0"
+          },
+          "type": "delivery.consumed",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:06.743Z",
+      "facts": [
+        {
+          "data": {
+            "owner": {
+              "turnId": "turn_0"
+            },
+            "runId": "run_0"
+          },
+          "type": "model.requested",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:06.745Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-5.5",
+            "runId": "run_0"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_1",
+          "delta": "{\"message\": \"Work out 17 ",
+          "kind": "agent",
+          "name": "agent"
+        },
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_1",
+          "delta": "* 23 without using any tools. Reply with just the result."
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_1",
+          "delta": "\"}"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "at": "2026-12-06T06:29:07.760Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_1",
+            "capability": {
+              "kind": "agent",
+              "name": "agent",
+              "label": "Work out 17 * 23 without using any tools."
+            },
+            "input": {
+              "message": "Work out 17 * 23 without using any tools. Reply with just the result."
+            },
+            "owner": {
+              "runId": "run_0"
+            }
+          },
+          "type": "call.requested",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:07.779Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "tool-calls",
+            "generationId": "gen_fixture_1",
+            "outcome": "completed",
+            "runId": "run_0"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "kind": "model",
+            "owner": {
+              "runId": "run_0"
+            },
+            "usage": {
+              "cacheReadTokens": 16415,
+              "cacheWriteTokens": 0,
+              "costUsd": 0.0023395,
+              "inputTokens": 16419,
+              "outputTokens": 69
+            }
+          },
+          "type": "usage.recorded",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:07.787Z",
+      "facts": [
+        {
+          "type": "task.started",
+          "data": {
+            "taskId": "agent-avjm1j",
+            "kind": "agent",
+            "name": "agent",
+            "startedBy": {
+              "callId": "toolu_fixture_1"
+            }
+          },
+          "scope": {
+            "taskId": "agent-avjm1j"
+          }
+        },
+        {
+          "type": "call.started",
+          "data": {
+            "callId": "toolu_fixture_1",
+            "taskId": "agent-avjm1j"
+          },
+          "scope": {
+            "taskId": "agent-avjm1j",
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:07.797Z",
+      "facts": [
+        {
+          "data": {
+            "owner": {
+              "turnId": "turn_0"
+            },
+            "runId": "run_1"
+          },
+          "type": "model.requested",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:07.801Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-5.5",
+            "runId": "run_1"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:08.604Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_2",
+            "capability": {
+              "kind": "control",
+              "name": "eve__task_wait"
+            },
+            "input": {},
+            "owner": {
+              "runId": "run_1"
+            }
+          },
+          "type": "call.requested",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:08.626Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "tool-calls",
+            "generationId": "gen_fixture_2",
+            "outcome": "completed",
+            "runId": "run_1"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "kind": "model",
+            "owner": {
+              "runId": "run_1"
+            },
+            "usage": {
+              "cacheReadTokens": 16415,
+              "cacheWriteTokens": 512,
+              "costUsd": 0.0032295,
+              "inputTokens": 16931,
+              "outputTokens": 30
+            }
+          },
+          "type": "usage.recorded",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:08.631Z",
+      "facts": [
+        {
+          "data": {
+            "name": "agent",
+            "owner": {
+              "callId": "toolu_fixture_1"
+            },
+            "sessionId": "session_01M950NFJ99BQ8RF1C6P8Q7ZB9",
+            "stream": "/eve/v1/session/session_01M950NFJ99BQ8RF1C6P8Q7ZB9/stream"
+          },
+          "type": "child.opened",
+          "scope": {
+            "taskId": "agent-avjm1j",
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "callId": "toolu_fixture_1",
+            "childDeliveryId": "agent-session:wrun_in_process_01M950NFJ99BQ8RF1C6P8Q7ZB8:0:initial",
+            "sessionId": "session_01M950NFJ99BQ8RF1C6P8Q7ZB9"
+          },
+          "type": "child.sent",
+          "scope": {
+            "turnId": "turn_0",
+            "taskId": "agent-avjm1j"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:08.631Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_1",
+            "outcome": "completed",
+            "output": "391"
+          },
+          "type": "call.settled",
+          "scope": {
+            "taskId": "agent-avjm1j",
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "kind": "model",
+            "owner": {
+              "callId": "toolu_fixture_1"
+            },
+            "usage": {
+              "cacheReadTokens": 16132,
+              "cacheWriteTokens": 0,
+              "costUsd": 0.0016512,
+              "inputTokens": 16136,
+              "outputTokens": 3
+            }
+          },
+          "type": "usage.recorded",
+          "scope": {
+            "taskId": "agent-avjm1j",
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:08.636Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_2",
+            "outcome": "completed",
+            "output": "agent-avjm1j completed; its result follows."
+          },
+          "type": "call.settled",
+          "scope": {
+            "turnId": "turn_0",
+            "runId": "run_1"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:08.640Z",
+      "facts": [
+        {
+          "data": {
+            "owner": {
+              "turnId": "turn_0"
+            },
+            "runId": "run_2"
+          },
+          "type": "model.requested",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:08.643Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-5.5",
+            "runId": "run_2"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "17 × 23 = ",
+          "kind": "text",
+          "partId": "run_2.0"
+        },
+        "scope": {
+          "runId": "run_2",
+          "turnId": "turn_0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "391.",
+          "partId": "run_2.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "at": "2026-12-06T06:29:09.479Z",
+      "facts": [
+        {
+          "data": {
+            "kind": "text",
+            "partId": "run_2.0",
+            "phase": "reply",
+            "runId": "run_2",
+            "value": "17 × 23 = 391."
+          },
+          "type": "content.completed",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:09.479Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "stop",
+            "generationId": "gen_fixture_3",
+            "outcome": "completed",
+            "runId": "run_2"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "kind": "model",
+            "owner": {
+              "runId": "run_2"
+            },
+            "usage": {
+              "cacheReadTokens": 16927,
+              "cacheWriteTokens": 137,
+              "costUsd": 0.0021632,
+              "inputTokens": 17068,
+              "outputTokens": 12
+            }
+          },
+          "type": "usage.recorded",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:09.480Z",
+      "facts": [
+        {
+          "data": {
+            "outcome": "completed",
+            "reply": ["run_2.0"],
+            "turnId": "turn_0"
+          },
+          "type": "turn.settled",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "deliveryId": "b0afc312-754d-4063-8bb5-9d1bc7120e91",
+            "outcome": "handled",
+            "turnId": "turn_0"
+          },
+          "type": "delivery.settled"
+        }
+      ]
+    }
+  ],
+  "childStreams": {
+    "session_01M950NFJ99BQ8RF1C6P8Q7ZB9": [
+      {
+        "data": {
+          "parent": {
+            "callId": "toolu_fixture_1",
+            "sessionId": "session_01M950NEHGJ5BCPTMHQM3QD9GN"
+          },
+          "runtime": {
+            "agentId": "eve-chat-template",
+            "agentName": "eve-chat-template",
+            "eveVersion": "1.7.0"
+          }
+        },
+        "type": "session.started",
+        "meta": {
+          "at": "2026-12-06T06:29:07.787Z",
+          "endOfLine": false,
+          "position": {
+            "index": 0,
+            "line": 0
+          }
+        }
+      },
+      {
+        "data": {
+          "deliveryId": "agent-session:wrun_in_process_01M950NFJ99BQ8RF1C6P8Q7ZB8:0:initial",
+          "principal": {
+            "id": "local-dev",
+            "type": "local-dev"
+          },
+          "source": {
+            "channel": "subagent"
+          }
+        },
+        "type": "delivery.admitted",
+        "meta": {
+          "at": "2026-12-06T06:29:07.787Z",
+          "endOfLine": true,
+          "position": {
+            "index": 1,
+            "line": 0
+          }
+        }
+      },
+      {
+        "data": {
+          "cause": {
+            "deliveryId": "agent-session:wrun_in_process_01M950NFJ99BQ8RF1C6P8Q7ZB8:0:initial"
+          },
+          "follows": null,
+          "trace": {
+            "decision": {
+              "action": "record",
+              "recordInputs": true,
+              "recordOutputs": true
+            },
+            "spanId": "0744dc1fdc682468",
+            "traceFlags": 1,
+            "traceId": "024ab88818a40a7f2151c3de36603864"
+          },
+          "turnId": "turn_0"
+        },
+        "type": "turn.started",
+        "scope": {
+          "turnId": "turn_0"
+        },
+        "meta": {
+          "at": "2026-12-06T06:29:07.789Z",
+          "endOfLine": false,
+          "position": {
+            "index": 0,
+            "line": 1
+          }
+        }
+      },
+      {
+        "data": {
+          "deliveryId": "agent-session:wrun_in_process_01M950NFJ99BQ8RF1C6P8Q7ZB8:0:initial",
+          "parts": [
+            {
+              "kind": "text",
+              "text": "You are the subagent \"agent\".\n\nThe caller delegated the following task to you. Complete it and return the result directly. The caller may send follow-up messages after you answer.\n\nCaller message:\nWork out 17 * 23 without using any tools. Reply with just the result."
+            }
+          ],
+          "turnId": "turn_0"
+        },
+        "type": "delivery.consumed",
+        "scope": {
+          "turnId": "turn_0"
+        },
+        "meta": {
+          "at": "2026-12-06T06:29:07.789Z",
+          "endOfLine": true,
+          "position": {
+            "index": 1,
+            "line": 1
+          }
+        }
+      },
+      {
+        "data": {
+          "owner": {
+            "turnId": "turn_0"
+          },
+          "runId": "run_0"
+        },
+        "type": "model.requested",
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "meta": {
+          "at": "2026-12-06T06:29:07.796Z",
+          "endOfLine": true,
+          "position": {
+            "index": 0,
+            "line": 2
+          }
+        }
+      },
+      {
+        "data": {
+          "attempt": 0,
+          "modelId": "anthropic/claude-sonnet-5.5",
+          "runId": "run_0"
+        },
+        "type": "model.started",
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "meta": {
+          "at": "2026-12-06T06:29:07.801Z",
+          "endOfLine": true,
+          "position": {
+            "index": 0,
+            "line": 3
+          }
+        }
+      },
+      {
+        "data": {
+          "delta": "391",
+          "kind": "text",
+          "partId": "run_0.0"
+        },
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "type": "content.delta",
+        "meta": {
+          "at": "2026-12-06T06:29:07.801Z",
+          "endOfLine": true,
+          "position": {
+            "index": 0,
+            "line": 4
+          }
+        }
+      },
+      {
+        "data": {
+          "kind": "text",
+          "partId": "run_0.0",
+          "phase": "reply",
+          "runId": "run_0",
+          "value": "391"
+        },
+        "type": "content.completed",
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "meta": {
+          "at": "2026-12-06T06:29:08.540Z",
+          "endOfLine": true,
+          "position": {
+            "index": 0,
+            "line": 5
+          }
+        }
+      },
+      {
+        "data": {
+          "finishReason": "stop",
+          "generationId": "gen_fixture_4",
+          "outcome": "completed",
+          "runId": "run_0"
+        },
+        "type": "model.settled",
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "meta": {
+          "at": "2026-12-06T06:29:08.541Z",
+          "endOfLine": false,
+          "position": {
+            "index": 0,
+            "line": 6
+          }
+        }
+      },
+      {
+        "data": {
+          "kind": "model",
+          "owner": {
+            "runId": "run_0"
+          },
+          "usage": {
+            "cacheReadTokens": 16132,
+            "cacheWriteTokens": 0,
+            "costUsd": 0.0016512,
+            "inputTokens": 16136,
+            "outputTokens": 3
+          }
+        },
+        "type": "usage.recorded",
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "meta": {
+          "at": "2026-12-06T06:29:08.541Z",
+          "endOfLine": true,
+          "position": {
+            "index": 1,
+            "line": 6
+          }
+        }
+      },
+      {
+        "data": {
+          "outcome": "completed",
+          "reply": ["run_0.0"],
+          "turnId": "turn_0"
+        },
+        "type": "turn.settled",
+        "scope": {
+          "turnId": "turn_0"
+        },
+        "meta": {
+          "at": "2026-12-06T06:29:08.542Z",
+          "endOfLine": false,
+          "position": {
+            "index": 0,
+            "line": 7
+          }
+        }
+      },
+      {
+        "data": {
+          "deliveryId": "agent-session:wrun_in_process_01M950NFJ99BQ8RF1C6P8Q7ZB8:0:initial",
+          "outcome": "handled",
+          "turnId": "turn_0"
+        },
+        "type": "delivery.settled",
+        "meta": {
+          "at": "2026-12-06T06:29:08.542Z",
+          "endOfLine": true,
+          "position": {
+            "index": 1,
+            "line": 7
+          }
+        }
+      }
+    ]
+  },
+  "childStreamsSource": "each child.opened session read through the parent with eve/client session.agent(childOpened).stream({ follow: false }); these are eve's parsed events (with meta.position), not raw NDJSON lines",
+  "boundedReadMatchesStoredLines": true
+}

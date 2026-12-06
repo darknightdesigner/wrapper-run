@@ -1,0 +1,113 @@
+{
+  "scenario": "turn-error",
+  "about": "The server runs with AGENT_MODEL set to a model id that does not exist, so the model call fails.",
+  "eveVersion": "1.7.0",
+  "streamVersion": 27,
+  "source": "GET /eve/v1/session/:sessionId/stream, every NDJSON line in arrival order, parsed one JSON value per line and otherwise unchanged",
+  "lines": [
+    {
+      "$eve": "heartbeat"
+    },
+    {
+      "at": "2026-12-06T06:29:31.463Z",
+      "facts": [
+        {
+          "data": {
+            "runtime": {
+              "agentId": "eve-chat-template",
+              "agentName": "eve-chat-template",
+              "eveVersion": "1.7.0"
+            }
+          },
+          "type": "session.started"
+        },
+        {
+          "data": {
+            "deliveryId": "0af171fd-0037-4891-a99a-c68c21c6839d",
+            "principal": {
+              "id": "local-dev",
+              "type": "local-dev"
+            },
+            "source": {
+              "channel": "channel:eve"
+            }
+          },
+          "type": "delivery.admitted"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:31.470Z",
+      "facts": [
+        {
+          "data": {
+            "cause": {
+              "deliveryId": "0af171fd-0037-4891-a99a-c68c21c6839d"
+            },
+            "follows": null,
+            "trace": {
+              "decision": {
+                "action": "record",
+                "recordInputs": true,
+                "recordOutputs": true
+              },
+              "spanId": "60b9a46f306fc671",
+              "traceFlags": 1,
+              "traceId": "1b9f3d689ab35977a51eb21ec4394e29"
+            },
+            "turnId": "turn_0"
+          },
+          "type": "turn.started",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "deliveryId": "0af171fd-0037-4891-a99a-c68c21c6839d",
+            "parts": [
+              {
+                "kind": "text",
+                "text": "Say hi."
+              }
+            ],
+            "turnId": "turn_0"
+          },
+          "type": "delivery.consumed",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:29:31.474Z",
+      "facts": [
+        {
+          "data": {
+            "error": {
+              "code": "REACTION_FAILED",
+              "id": "78a98752-a4b9-42bd-9839-b66ce5138fcd",
+              "message": "Cannot select model \"anthropic/no-such-model-fixture\" because the AI Gateway model catalog this build read at 2026-12-06T06:29:26.416Z has no context window for it. Return modelContextWindowTokens with this selection for an unlisted or custom model, or rebuild to pick up a newly published one."
+            },
+            "outcome": "failed",
+            "turnId": "turn_0"
+          },
+          "type": "turn.settled",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "deliveryId": "0af171fd-0037-4891-a99a-c68c21c6839d",
+            "outcome": "handled",
+            "turnId": "turn_0"
+          },
+          "type": "delivery.settled"
+        }
+      ]
+    }
+  ],
+  "boundedReadMatchesStoredLines": true
+}

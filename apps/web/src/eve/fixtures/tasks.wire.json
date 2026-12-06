@@ -1,0 +1,993 @@
+{
+  "scenario": "tasks",
+  "about": "Real add_task, update_task and list_tasks calls.",
+  "eveVersion": "1.7.0",
+  "streamVersion": 27,
+  "source": "GET /eve/v1/session/:sessionId/stream, every NDJSON line in arrival order, parsed one JSON value per line and otherwise unchanged",
+  "lines": [
+    {
+      "$eve": "heartbeat"
+    },
+    {
+      "at": "2026-12-06T06:26:19.734Z",
+      "facts": [
+        {
+          "data": {
+            "runtime": {
+              "agentId": "eve-chat-template",
+              "agentName": "eve-chat-template",
+              "eveVersion": "1.7.0"
+            }
+          },
+          "type": "session.started"
+        },
+        {
+          "data": {
+            "deliveryId": "c80c025a-32fe-45bb-8fe2-56feb9636933",
+            "principal": {
+              "id": "local-dev",
+              "type": "local-dev"
+            },
+            "source": {
+              "channel": "channel:eve"
+            }
+          },
+          "type": "delivery.admitted"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:19.735Z",
+      "facts": [
+        {
+          "data": {
+            "cause": {
+              "deliveryId": "c80c025a-32fe-45bb-8fe2-56feb9636933"
+            },
+            "follows": null,
+            "trace": {
+              "decision": {
+                "action": "record",
+                "recordInputs": true,
+                "recordOutputs": true
+              },
+              "spanId": "4bc3bb95d6bd21fb",
+              "traceFlags": 1,
+              "traceId": "c26a71004cbfb4f95142e627ce8945f8"
+            },
+            "turnId": "turn_0"
+          },
+          "type": "turn.started",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "deliveryId": "c80c025a-32fe-45bb-8fe2-56feb9636933",
+            "parts": [
+              {
+                "kind": "text",
+                "text": "Use your task tools: add two tasks ('Pick a color' and 'Name a fruit'), mark both completed with update_task, then call list_tasks, then reply in one line with a color and a fruit. Don't use the sandbox."
+              }
+            ],
+            "turnId": "turn_0"
+          },
+          "type": "delivery.consumed",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:19.742Z",
+      "facts": [
+        {
+          "data": {
+            "owner": {
+              "turnId": "turn_0"
+            },
+            "runId": "run_0"
+          },
+          "type": "model.requested",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:19.745Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-5.5",
+            "runId": "run_0"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_1",
+          "delta": "{\"subject\": \"Pick a",
+          "kind": "tool",
+          "name": "add_task"
+        },
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_1",
+          "delta": " color\", \"description\": \"Choose a color."
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_1",
+          "delta": "\"}"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "at": "2026-12-06T06:26:20.833Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_1",
+            "capability": {
+              "kind": "tool",
+              "name": "add_task"
+            },
+            "input": {
+              "subject": "Pick a color",
+              "description": "Choose a color."
+            },
+            "owner": {
+              "runId": "run_0"
+            }
+          },
+          "type": "call.requested",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_2",
+          "delta": "{\"subject\": \"Name a f",
+          "kind": "tool",
+          "name": "add_task"
+        },
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_2",
+          "delta": "ruit"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_2",
+          "delta": "\", \"description\": \"Cho"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_2",
+          "delta": "ose a fruit."
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_2",
+          "delta": "\"}"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "at": "2026-12-06T06:26:21.178Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_2",
+            "capability": {
+              "kind": "tool",
+              "name": "add_task"
+            },
+            "input": {
+              "subject": "Name a fruit",
+              "description": "Choose a fruit."
+            },
+            "owner": {
+              "runId": "run_0"
+            }
+          },
+          "type": "call.requested",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:21.201Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_1"
+          },
+          "type": "call.started",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:21.202Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_2"
+          },
+          "type": "call.started",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:21.203Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_1",
+            "outcome": "completed",
+            "output": {
+              "task": {
+                "addedAt": 1796538381203,
+                "description": "Choose a color.",
+                "id": "1",
+                "status": "pending",
+                "subject": "Pick a color"
+              },
+              "tasks": [
+                {
+                  "addedAt": 1796538381203,
+                  "description": "Choose a color.",
+                  "id": "1",
+                  "status": "pending",
+                  "subject": "Pick a color"
+                }
+              ]
+            }
+          },
+          "type": "call.settled",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:21.205Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_2",
+            "outcome": "completed",
+            "output": {
+              "task": {
+                "addedAt": 1796538381204,
+                "description": "Choose a fruit.",
+                "id": "2",
+                "status": "pending",
+                "subject": "Name a fruit"
+              },
+              "tasks": [
+                {
+                  "addedAt": 1796538381203,
+                  "description": "Choose a color.",
+                  "id": "1",
+                  "status": "pending",
+                  "subject": "Pick a color"
+                },
+                {
+                  "addedAt": 1796538381204,
+                  "description": "Choose a fruit.",
+                  "id": "2",
+                  "status": "pending",
+                  "subject": "Name a fruit"
+                }
+              ]
+            }
+          },
+          "type": "call.settled",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:21.206Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "tool-calls",
+            "generationId": "gen_fixture_1",
+            "outcome": "completed",
+            "runId": "run_0"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "kind": "model",
+            "owner": {
+              "runId": "run_0"
+            },
+            "usage": {
+              "cacheReadTokens": 16377,
+              "cacheWriteTokens": 74,
+              "costUsd": 0.0033907,
+              "inputTokens": 16455,
+              "outputTokens": 156
+            }
+          },
+          "type": "usage.recorded",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:21.217Z",
+      "facts": [
+        {
+          "data": {
+            "owner": {
+              "turnId": "turn_0"
+            },
+            "runId": "run_1"
+          },
+          "type": "model.requested",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:21.219Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-5.5",
+            "runId": "run_1"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_3",
+          "delta": "{\"taskId\": \"1",
+          "kind": "tool",
+          "name": "update_task"
+        },
+        "scope": {
+          "runId": "run_1",
+          "turnId": "turn_0"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_3",
+          "delta": "\", \"status\": \"completed\"}"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "at": "2026-12-06T06:26:22.171Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_3",
+            "capability": {
+              "kind": "tool",
+              "name": "update_task"
+            },
+            "input": {
+              "taskId": "1",
+              "status": "completed"
+            },
+            "owner": {
+              "runId": "run_1"
+            }
+          },
+          "type": "call.requested",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_4",
+          "delta": "{\"taskId\": \"2",
+          "kind": "tool",
+          "name": "update_task"
+        },
+        "scope": {
+          "runId": "run_1",
+          "turnId": "turn_0"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_4",
+          "delta": "\", \"status\": \"completed"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "callId": "toolu_fixture_4",
+          "delta": "\"}"
+        },
+        "type": "call.input"
+      }
+    },
+    {
+      "at": "2026-12-06T06:26:22.387Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_4",
+            "capability": {
+              "kind": "tool",
+              "name": "update_task"
+            },
+            "input": {
+              "taskId": "2",
+              "status": "completed"
+            },
+            "owner": {
+              "runId": "run_1"
+            }
+          },
+          "type": "call.requested",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:22.410Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_3"
+          },
+          "type": "call.started",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:22.411Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_4"
+          },
+          "type": "call.started",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:22.412Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_3",
+            "outcome": "completed",
+            "output": {
+              "task": {
+                "addedAt": 1796538381203,
+                "description": "Choose a color.",
+                "id": "1",
+                "status": "completed",
+                "subject": "Pick a color",
+                "completedAt": 1796538382412
+              },
+              "tasks": [
+                {
+                  "addedAt": 1796538381203,
+                  "description": "Choose a color.",
+                  "id": "1",
+                  "status": "completed",
+                  "subject": "Pick a color",
+                  "completedAt": 1796538382412
+                },
+                {
+                  "addedAt": 1796538381204,
+                  "description": "Choose a fruit.",
+                  "id": "2",
+                  "status": "pending",
+                  "subject": "Name a fruit"
+                }
+              ]
+            }
+          },
+          "type": "call.settled",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:22.413Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_4",
+            "outcome": "completed",
+            "output": {
+              "task": {
+                "addedAt": 1796538381204,
+                "description": "Choose a fruit.",
+                "id": "2",
+                "status": "completed",
+                "subject": "Name a fruit",
+                "completedAt": 1796538382412
+              },
+              "tasks": [
+                {
+                  "addedAt": 1796538381203,
+                  "description": "Choose a color.",
+                  "id": "1",
+                  "status": "completed",
+                  "subject": "Pick a color",
+                  "completedAt": 1796538382412
+                },
+                {
+                  "addedAt": 1796538381204,
+                  "description": "Choose a fruit.",
+                  "id": "2",
+                  "status": "completed",
+                  "subject": "Name a fruit",
+                  "completedAt": 1796538382412
+                }
+              ]
+            }
+          },
+          "type": "call.settled",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:22.414Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "tool-calls",
+            "generationId": "gen_fixture_2",
+            "outcome": "completed",
+            "runId": "run_1"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "kind": "model",
+            "owner": {
+              "runId": "run_1"
+            },
+            "usage": {
+              "cacheReadTokens": 16451,
+              "cacheWriteTokens": 239,
+              "costUsd": 0.0036366,
+              "inputTokens": 16692,
+              "outputTokens": 139
+            }
+          },
+          "type": "usage.recorded",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:22.425Z",
+      "facts": [
+        {
+          "data": {
+            "owner": {
+              "turnId": "turn_0"
+            },
+            "runId": "run_2"
+          },
+          "type": "model.requested",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:22.429Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-5.5",
+            "runId": "run_2"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:23.264Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_5",
+            "capability": {
+              "kind": "tool",
+              "name": "list_tasks"
+            },
+            "input": {},
+            "owner": {
+              "runId": "run_2"
+            }
+          },
+          "type": "call.requested",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:23.286Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_5"
+          },
+          "type": "call.started",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:23.287Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_5",
+            "outcome": "completed",
+            "output": {
+              "tasks": [
+                {
+                  "addedAt": 1796538381203,
+                  "description": "Choose a color.",
+                  "id": "1",
+                  "status": "completed",
+                  "subject": "Pick a color",
+                  "completedAt": 1796538382412
+                },
+                {
+                  "addedAt": 1796538381204,
+                  "description": "Choose a fruit.",
+                  "id": "2",
+                  "status": "completed",
+                  "subject": "Name a fruit",
+                  "completedAt": 1796538382412
+                }
+              ]
+            }
+          },
+          "type": "call.settled",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:23.288Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "tool-calls",
+            "generationId": "gen_fixture_3",
+            "outcome": "completed",
+            "runId": "run_2"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "kind": "model",
+            "owner": {
+              "runId": "run_2"
+            },
+            "usage": {
+              "cacheReadTokens": 16690,
+              "cacheWriteTokens": 224,
+              "costUsd": 0.002513,
+              "inputTokens": 16916,
+              "outputTokens": 28
+            }
+          },
+          "type": "usage.recorded",
+          "scope": {
+            "runId": "run_2",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:23.297Z",
+      "facts": [
+        {
+          "data": {
+            "owner": {
+              "turnId": "turn_0"
+            },
+            "runId": "run_3"
+          },
+          "type": "model.requested",
+          "scope": {
+            "runId": "run_3",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:23.300Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-5.5",
+            "runId": "run_3"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_3",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "Te",
+          "kind": "text",
+          "partId": "run_3.0"
+        },
+        "scope": {
+          "runId": "run_3",
+          "turnId": "turn_0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "al and",
+          "partId": "run_3.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " mango.",
+          "partId": "run_3.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "at": "2026-12-06T06:26:24.295Z",
+      "facts": [
+        {
+          "data": {
+            "kind": "text",
+            "partId": "run_3.0",
+            "phase": "reply",
+            "runId": "run_3",
+            "value": "Teal and mango."
+          },
+          "type": "content.completed",
+          "scope": {
+            "runId": "run_3",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:24.296Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "stop",
+            "generationId": "gen_fixture_4",
+            "outcome": "completed",
+            "runId": "run_3"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_3",
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "kind": "model",
+            "owner": {
+              "runId": "run_3"
+            },
+            "usage": {
+              "cacheReadTokens": 16914,
+              "cacheWriteTokens": 59,
+              "costUsd": 0.0019329,
+              "inputTokens": 16975,
+              "outputTokens": 9
+            }
+          },
+          "type": "usage.recorded",
+          "scope": {
+            "runId": "run_3",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:24.297Z",
+      "facts": [
+        {
+          "data": {
+            "outcome": "completed",
+            "reply": ["run_3.0"],
+            "turnId": "turn_0"
+          },
+          "type": "turn.settled",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "deliveryId": "c80c025a-32fe-45bb-8fe2-56feb9636933",
+            "outcome": "handled",
+            "turnId": "turn_0"
+          },
+          "type": "delivery.settled"
+        }
+      ]
+    }
+  ],
+  "boundedReadMatchesStoredLines": true
+}

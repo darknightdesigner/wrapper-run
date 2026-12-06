@@ -1,0 +1,260 @@
+{
+  "scenario": "plain-text",
+  "about": "One user message, one text reply, no tools.",
+  "eveVersion": "1.7.0",
+  "streamVersion": 27,
+  "source": "GET /eve/v1/session/:sessionId/stream, every NDJSON line in arrival order, parsed one JSON value per line and otherwise unchanged",
+  "lines": [
+    {
+      "$eve": "heartbeat"
+    },
+    {
+      "at": "2026-12-06T06:26:08.743Z",
+      "facts": [
+        {
+          "data": {
+            "runtime": {
+              "agentId": "eve-chat-template",
+              "agentName": "eve-chat-template",
+              "eveVersion": "1.7.0"
+            }
+          },
+          "type": "session.started"
+        },
+        {
+          "data": {
+            "deliveryId": "af40b78d-ef99-4dd2-8e90-86e49b1e8de8",
+            "principal": {
+              "id": "local-dev",
+              "type": "local-dev"
+            },
+            "source": {
+              "channel": "channel:eve"
+            }
+          },
+          "type": "delivery.admitted"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:08.744Z",
+      "facts": [
+        {
+          "data": {
+            "cause": {
+              "deliveryId": "af40b78d-ef99-4dd2-8e90-86e49b1e8de8"
+            },
+            "follows": null,
+            "trace": {
+              "decision": {
+                "action": "record",
+                "recordInputs": true,
+                "recordOutputs": true
+              },
+              "spanId": "3093ed3ee05e9562",
+              "traceFlags": 1,
+              "traceId": "72b779ac9335c43634b1f665252ac5bc"
+            },
+            "turnId": "turn_0"
+          },
+          "type": "turn.started",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "deliveryId": "af40b78d-ef99-4dd2-8e90-86e49b1e8de8",
+            "parts": [
+              {
+                "kind": "text",
+                "text": "Reply with one short sentence about why the sky looks blue. No tools."
+              }
+            ],
+            "turnId": "turn_0"
+          },
+          "type": "delivery.consumed",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:08.750Z",
+      "facts": [
+        {
+          "data": {
+            "owner": {
+              "turnId": "turn_0"
+            },
+            "runId": "run_0"
+          },
+          "type": "model.requested",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:08.753Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-5.5",
+            "runId": "run_0"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "The sky looks blue because",
+          "kind": "text",
+          "partId": "run_0.0"
+        },
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " air mol",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "ecules scatter short-wavelength blue light from the sun much more strongly than longer-wavelength red light",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": ", so blue reaches your",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " eyes from every",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " direction.",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "at": "2026-12-06T06:26:09.798Z",
+      "facts": [
+        {
+          "data": {
+            "kind": "text",
+            "partId": "run_0.0",
+            "phase": "reply",
+            "runId": "run_0",
+            "value": "The sky looks blue because air molecules scatter short-wavelength blue light from the sun much more strongly than longer-wavelength red light, so blue reaches your eyes from every direction."
+          },
+          "type": "content.completed",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:09.800Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "stop",
+            "generationId": "gen_fixture_1",
+            "outcome": "completed",
+            "runId": "run_0"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "kind": "model",
+            "owner": {
+              "runId": "run_0"
+            },
+            "usage": {
+              "cacheReadTokens": 16400,
+              "cacheWriteTokens": 0,
+              "costUsd": 0.002258,
+              "inputTokens": 16404,
+              "outputTokens": 61
+            }
+          },
+          "type": "usage.recorded",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:26:09.803Z",
+      "facts": [
+        {
+          "data": {
+            "outcome": "completed",
+            "reply": ["run_0.0"],
+            "turnId": "turn_0"
+          },
+          "type": "turn.settled",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "deliveryId": "af40b78d-ef99-4dd2-8e90-86e49b1e8de8",
+            "outcome": "handled",
+            "turnId": "turn_0"
+          },
+          "type": "delivery.settled"
+        }
+      ]
+    }
+  ],
+  "boundedReadMatchesStoredLines": true
+}

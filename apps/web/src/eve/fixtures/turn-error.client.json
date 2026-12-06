@@ -1,0 +1,80 @@
+{
+  "scenario": "turn-error",
+  "about": "The server runs with AGENT_MODEL set to a model id that does not exist, so the model call fails.",
+  "eveVersion": "1.7.0",
+  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
+  "final": {
+    "status": "idle",
+    "error": {
+      "className": "TurnFailedError",
+      "name": "REACTION_FAILED",
+      "message": "Cannot select model \"anthropic/no-such-model-fixture\" because the AI Gateway model catalog this build read at 2026-12-06T06:29:26.416Z has no context window for it. Return modelContextWindowTokens with this selection for an unlisted or custom model, or rebuild to pick up a newly published one.",
+      "code": "turn_failed",
+      "turnId": "turn_0",
+      "info": {
+        "code": "REACTION_FAILED",
+        "id": "78a98752-a4b9-42bd-9839-b66ce5138fcd",
+        "message": "Cannot select model \"anthropic/no-such-model-fixture\" because the AI Gateway model catalog this build read at 2026-12-06T06:29:26.416Z has no context window for it. Return modelContextWindowTokens with this selection for an unlisted or custom model, or rebuild to pick up a newly published one."
+      }
+    },
+    "session": {
+      "sessionId": "session_01M950P6KEWZW244VD57FG43JV",
+      "streamIndex": 3
+    },
+    "messages": [
+      {
+        "id": "optimistic:419bf64b-7fe3-4745-a84d-119ca8072345:user",
+        "metadata": {
+          "status": "complete",
+          "turnId": "turn_0"
+        },
+        "parts": [
+          {
+            "state": "done",
+            "text": "Say hi.",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "agents": {},
+    "selectors": {
+      "idle": true,
+      "activeTurn": null,
+      "turns": [
+        {
+          "turnId": "turn_0",
+          "status": "settled",
+          "outcome": "failed",
+          "error": {
+            "code": "REACTION_FAILED",
+            "id": "78a98752-a4b9-42bd-9839-b66ce5138fcd",
+            "message": "Cannot select model \"anthropic/no-such-model-fixture\" because the AI Gateway model catalog this build read at 2026-12-06T06:29:26.416Z has no context window for it. Return modelContextWindowTokens with this selection for an unlisted or custom model, or rebuild to pick up a newly published one."
+          },
+          "startedAt": "2026-12-06T06:29:31.470Z",
+          "endedAt": "2026-12-06T06:29:31.474Z"
+        }
+      ],
+      "failures": {
+        "turn_0": {
+          "code": "REACTION_FAILED",
+          "id": "78a98752-a4b9-42bd-9839-b66ce5138fcd",
+          "message": "Cannot select model \"anthropic/no-such-model-fixture\" because the AI Gateway model catalog this build read at 2026-12-06T06:29:26.416Z has no context window for it. Return modelContextWindowTokens with this selection for an unlisted or custom model, or rebuild to pick up a newly published one."
+        }
+      },
+      "calls": [],
+      "interactions": [],
+      "openInteractions": [],
+      "usage": {
+        "total": {
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        },
+        "byKind": {}
+      }
+    }
+  }
+}

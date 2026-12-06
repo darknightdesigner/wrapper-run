@@ -1,0 +1,461 @@
+{
+  "scenario": "tasks",
+  "about": "Real add_task, update_task and list_tasks calls.",
+  "eveVersion": "1.7.0",
+  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
+  "final": {
+    "status": "idle",
+    "session": {
+      "sessionId": "session_01M950GBEE8HDHQY82AHRY037C",
+      "streamIndex": 47
+    },
+    "messages": [
+      {
+        "id": "optimistic:5f099f23-9967-47e9-8798-93c5d25b30a9:user",
+        "metadata": {
+          "status": "complete",
+          "turnId": "turn_0"
+        },
+        "parts": [
+          {
+            "state": "done",
+            "text": "Use your task tools: add two tasks ('Pick a color' and 'Name a fruit'), mark both completed with update_task, then call list_tasks, then reply in one line with a color and a fruit. Don't use the sandbox.",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "id": "turn_0:assistant",
+        "metadata": {
+          "status": "complete",
+          "turnId": "turn_0"
+        },
+        "parts": [
+          {
+            "callId": "toolu_fixture_1",
+            "kind": "tool",
+            "label": "Add task",
+            "name": "add_task",
+            "state": "completed",
+            "stepIndex": 0,
+            "type": "tool",
+            "input": {
+              "subject": "Pick a color",
+              "description": "Choose a color."
+            },
+            "output": {
+              "task": {
+                "addedAt": 1796538381203,
+                "description": "Choose a color.",
+                "id": "1",
+                "status": "pending",
+                "subject": "Pick a color"
+              },
+              "tasks": [
+                {
+                  "addedAt": 1796538381203,
+                  "description": "Choose a color.",
+                  "id": "1",
+                  "status": "pending",
+                  "subject": "Pick a color"
+                }
+              ]
+            }
+          },
+          {
+            "callId": "toolu_fixture_2",
+            "kind": "tool",
+            "label": "Add task",
+            "name": "add_task",
+            "state": "completed",
+            "stepIndex": 0,
+            "type": "tool",
+            "input": {
+              "subject": "Name a fruit",
+              "description": "Choose a fruit."
+            },
+            "output": {
+              "task": {
+                "addedAt": 1796538381204,
+                "description": "Choose a fruit.",
+                "id": "2",
+                "status": "pending",
+                "subject": "Name a fruit"
+              },
+              "tasks": [
+                {
+                  "addedAt": 1796538381203,
+                  "description": "Choose a color.",
+                  "id": "1",
+                  "status": "pending",
+                  "subject": "Pick a color"
+                },
+                {
+                  "addedAt": 1796538381204,
+                  "description": "Choose a fruit.",
+                  "id": "2",
+                  "status": "pending",
+                  "subject": "Name a fruit"
+                }
+              ]
+            }
+          },
+          {
+            "callId": "toolu_fixture_3",
+            "kind": "tool",
+            "label": "Update task",
+            "name": "update_task",
+            "state": "completed",
+            "stepIndex": 1,
+            "type": "tool",
+            "input": {
+              "taskId": "1",
+              "status": "completed"
+            },
+            "output": {
+              "task": {
+                "addedAt": 1796538381203,
+                "description": "Choose a color.",
+                "id": "1",
+                "status": "completed",
+                "subject": "Pick a color",
+                "completedAt": 1796538382412
+              },
+              "tasks": [
+                {
+                  "addedAt": 1796538381203,
+                  "description": "Choose a color.",
+                  "id": "1",
+                  "status": "completed",
+                  "subject": "Pick a color",
+                  "completedAt": 1796538382412
+                },
+                {
+                  "addedAt": 1796538381204,
+                  "description": "Choose a fruit.",
+                  "id": "2",
+                  "status": "pending",
+                  "subject": "Name a fruit"
+                }
+              ]
+            }
+          },
+          {
+            "callId": "toolu_fixture_4",
+            "kind": "tool",
+            "label": "Update task",
+            "name": "update_task",
+            "state": "completed",
+            "stepIndex": 1,
+            "type": "tool",
+            "input": {
+              "taskId": "2",
+              "status": "completed"
+            },
+            "output": {
+              "task": {
+                "addedAt": 1796538381204,
+                "description": "Choose a fruit.",
+                "id": "2",
+                "status": "completed",
+                "subject": "Name a fruit",
+                "completedAt": 1796538382412
+              },
+              "tasks": [
+                {
+                  "addedAt": 1796538381203,
+                  "description": "Choose a color.",
+                  "id": "1",
+                  "status": "completed",
+                  "subject": "Pick a color",
+                  "completedAt": 1796538382412
+                },
+                {
+                  "addedAt": 1796538381204,
+                  "description": "Choose a fruit.",
+                  "id": "2",
+                  "status": "completed",
+                  "subject": "Name a fruit",
+                  "completedAt": 1796538382412
+                }
+              ]
+            }
+          },
+          {
+            "callId": "toolu_fixture_5",
+            "kind": "tool",
+            "label": "List tasks",
+            "name": "list_tasks",
+            "state": "completed",
+            "stepIndex": 2,
+            "type": "tool",
+            "input": {},
+            "output": {
+              "tasks": [
+                {
+                  "addedAt": 1796538381203,
+                  "description": "Choose a color.",
+                  "id": "1",
+                  "status": "completed",
+                  "subject": "Pick a color",
+                  "completedAt": 1796538382412
+                },
+                {
+                  "addedAt": 1796538381204,
+                  "description": "Choose a fruit.",
+                  "id": "2",
+                  "status": "completed",
+                  "subject": "Name a fruit",
+                  "completedAt": 1796538382412
+                }
+              ]
+            }
+          },
+          {
+            "id": "run_3.0",
+            "state": "done",
+            "stepIndex": 3,
+            "text": "Teal and mango.",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      }
+    ],
+    "agents": {},
+    "selectors": {
+      "idle": true,
+      "activeTurn": null,
+      "turns": [
+        {
+          "turnId": "turn_0",
+          "status": "settled",
+          "outcome": "completed",
+          "startedAt": "2026-12-06T06:26:19.735Z",
+          "endedAt": "2026-12-06T06:26:24.297Z"
+        }
+      ],
+      "failures": {
+        "turn_0": null
+      },
+      "calls": [
+        {
+          "callId": "toolu_fixture_1",
+          "name": "add_task",
+          "kind": "tool",
+          "label": "Add task",
+          "runId": "run_0",
+          "turnId": "turn_0",
+          "input": {
+            "subject": "Pick a color",
+            "description": "Choose a color."
+          },
+          "output": {
+            "task": {
+              "addedAt": 1796538381203,
+              "description": "Choose a color.",
+              "id": "1",
+              "status": "pending",
+              "subject": "Pick a color"
+            },
+            "tasks": [
+              {
+                "addedAt": 1796538381203,
+                "description": "Choose a color.",
+                "id": "1",
+                "status": "pending",
+                "subject": "Pick a color"
+              }
+            ]
+          },
+          "outcome": "completed",
+          "startedAt": "2026-12-06T06:26:20.833Z",
+          "endedAt": "2026-12-06T06:26:21.203Z",
+          "state": "completed"
+        },
+        {
+          "callId": "toolu_fixture_2",
+          "name": "add_task",
+          "kind": "tool",
+          "label": "Add task",
+          "runId": "run_0",
+          "turnId": "turn_0",
+          "input": {
+            "subject": "Name a fruit",
+            "description": "Choose a fruit."
+          },
+          "output": {
+            "task": {
+              "addedAt": 1796538381204,
+              "description": "Choose a fruit.",
+              "id": "2",
+              "status": "pending",
+              "subject": "Name a fruit"
+            },
+            "tasks": [
+              {
+                "addedAt": 1796538381203,
+                "description": "Choose a color.",
+                "id": "1",
+                "status": "pending",
+                "subject": "Pick a color"
+              },
+              {
+                "addedAt": 1796538381204,
+                "description": "Choose a fruit.",
+                "id": "2",
+                "status": "pending",
+                "subject": "Name a fruit"
+              }
+            ]
+          },
+          "outcome": "completed",
+          "startedAt": "2026-12-06T06:26:21.178Z",
+          "endedAt": "2026-12-06T06:26:21.205Z",
+          "state": "completed"
+        },
+        {
+          "callId": "toolu_fixture_3",
+          "name": "update_task",
+          "kind": "tool",
+          "label": "Update task",
+          "runId": "run_1",
+          "turnId": "turn_0",
+          "input": {
+            "taskId": "1",
+            "status": "completed"
+          },
+          "output": {
+            "task": {
+              "addedAt": 1796538381203,
+              "description": "Choose a color.",
+              "id": "1",
+              "status": "completed",
+              "subject": "Pick a color",
+              "completedAt": 1796538382412
+            },
+            "tasks": [
+              {
+                "addedAt": 1796538381203,
+                "description": "Choose a color.",
+                "id": "1",
+                "status": "completed",
+                "subject": "Pick a color",
+                "completedAt": 1796538382412
+              },
+              {
+                "addedAt": 1796538381204,
+                "description": "Choose a fruit.",
+                "id": "2",
+                "status": "pending",
+                "subject": "Name a fruit"
+              }
+            ]
+          },
+          "outcome": "completed",
+          "startedAt": "2026-12-06T06:26:22.171Z",
+          "endedAt": "2026-12-06T06:26:22.412Z",
+          "state": "completed"
+        },
+        {
+          "callId": "toolu_fixture_4",
+          "name": "update_task",
+          "kind": "tool",
+          "label": "Update task",
+          "runId": "run_1",
+          "turnId": "turn_0",
+          "input": {
+            "taskId": "2",
+            "status": "completed"
+          },
+          "output": {
+            "task": {
+              "addedAt": 1796538381204,
+              "description": "Choose a fruit.",
+              "id": "2",
+              "status": "completed",
+              "subject": "Name a fruit",
+              "completedAt": 1796538382412
+            },
+            "tasks": [
+              {
+                "addedAt": 1796538381203,
+                "description": "Choose a color.",
+                "id": "1",
+                "status": "completed",
+                "subject": "Pick a color",
+                "completedAt": 1796538382412
+              },
+              {
+                "addedAt": 1796538381204,
+                "description": "Choose a fruit.",
+                "id": "2",
+                "status": "completed",
+                "subject": "Name a fruit",
+                "completedAt": 1796538382412
+              }
+            ]
+          },
+          "outcome": "completed",
+          "startedAt": "2026-12-06T06:26:22.387Z",
+          "endedAt": "2026-12-06T06:26:22.413Z",
+          "state": "completed"
+        },
+        {
+          "callId": "toolu_fixture_5",
+          "name": "list_tasks",
+          "kind": "tool",
+          "label": "List tasks",
+          "runId": "run_2",
+          "turnId": "turn_0",
+          "input": {},
+          "output": {
+            "tasks": [
+              {
+                "addedAt": 1796538381203,
+                "description": "Choose a color.",
+                "id": "1",
+                "status": "completed",
+                "subject": "Pick a color",
+                "completedAt": 1796538382412
+              },
+              {
+                "addedAt": 1796538381204,
+                "description": "Choose a fruit.",
+                "id": "2",
+                "status": "completed",
+                "subject": "Name a fruit",
+                "completedAt": 1796538382412
+              }
+            ]
+          },
+          "outcome": "completed",
+          "startedAt": "2026-12-06T06:26:23.264Z",
+          "endedAt": "2026-12-06T06:26:23.287Z",
+          "state": "completed"
+        }
+      ],
+      "interactions": [],
+      "openInteractions": [],
+      "usage": {
+        "total": {
+          "cacheReadTokens": 66432,
+          "cacheWriteTokens": 596,
+          "inputTokens": 67038,
+          "outputTokens": 332,
+          "costUsd": 0.0114732
+        },
+        "byKind": {
+          "model": {
+            "cacheReadTokens": 66432,
+            "cacheWriteTokens": 596,
+            "inputTokens": 67038,
+            "outputTokens": 332,
+            "costUsd": 0.0114732
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,230 @@
+{
+  "scenario": "ask-question",
+  "about": "ask_question pauses the turn; a structured answer resumes it.",
+  "eveVersion": "1.7.0",
+  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
+  "final": {
+    "status": "idle",
+    "session": {
+      "sessionId": "session_01M950JEXT537FG4E1TNKD98G0",
+      "streamIndex": 25
+    },
+    "messages": [
+      {
+        "id": "optimistic:e9265d36-193d-45ae-9ac5-417455c3df86:user",
+        "metadata": {
+          "status": "complete",
+          "turnId": "turn_0"
+        },
+        "parts": [
+          {
+            "state": "done",
+            "text": "Before you write anything, use ask_question to ask me whether I want a haiku about cats or about dogs, with those two options. Then write the haiku.",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "id": "turn_0:assistant",
+        "metadata": {
+          "status": "complete",
+          "turnId": "turn_0"
+        },
+        "parts": [
+          {
+            "callId": "toolu_fixture_1",
+            "kind": "tool",
+            "label": "Ask question",
+            "name": "ask_question",
+            "state": "completed",
+            "stepIndex": 0,
+            "type": "tool",
+            "input": {
+              "question": "Do you want a haiku about cats or about dogs?",
+              "options": [
+                {
+                  "label": "Cats",
+                  "description": ""
+                },
+                {
+                  "label": "Dogs",
+                  "description": ""
+                }
+              ]
+            },
+            "output": {
+              "answer": "Cats",
+              "status": "answered"
+            },
+            "interaction": {
+              "stepIndex": 0,
+              "turnId": "turn_0",
+              "interactionId": "wrun_in_process_01M950JG9CK5ZVKRJE8BVHXRSC-ask-1",
+              "request": {
+                "kind": "question",
+                "prompt": "Do you want a haiku about cats or about dogs?",
+                "allowFreeform": true,
+                "display": "select",
+                "options": [
+                  {
+                    "id": "Cats",
+                    "label": "Cats"
+                  },
+                  {
+                    "id": "Dogs",
+                    "label": "Dogs"
+                  }
+                ]
+              },
+              "status": "settled",
+              "call": {
+                "callId": "toolu_fixture_1",
+                "input": {
+                  "question": "Do you want a haiku about cats or about dogs?",
+                  "options": [
+                    {
+                      "label": "Cats",
+                      "description": ""
+                    },
+                    {
+                      "label": "Dogs",
+                      "description": ""
+                    }
+                  ]
+                },
+                "name": "ask_question"
+              },
+              "outcome": "accepted",
+              "answer": {
+                "interactionId": "wrun_in_process_01M950JG9CK5ZVKRJE8BVHXRSC-ask-1",
+                "optionId": "Cats"
+              }
+            }
+          },
+          {
+            "id": "run_1.0",
+            "state": "done",
+            "stepIndex": 1,
+            "text": "Silent paws at dusk,\na warm purr against my knee.\nMoonlight in her eyes.",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      }
+    ],
+    "agents": {},
+    "selectors": {
+      "idle": true,
+      "activeTurn": null,
+      "turns": [
+        {
+          "turnId": "turn_0",
+          "status": "settled",
+          "outcome": "completed",
+          "startedAt": "2026-12-06T06:27:28.831Z",
+          "endedAt": "2026-12-06T06:27:31.420Z"
+        }
+      ],
+      "failures": {
+        "turn_0": null
+      },
+      "calls": [
+        {
+          "callId": "toolu_fixture_1",
+          "name": "ask_question",
+          "kind": "tool",
+          "label": "Ask question",
+          "runId": "run_0",
+          "turnId": "turn_0",
+          "input": {
+            "question": "Do you want a haiku about cats or about dogs?",
+            "options": [
+              {
+                "label": "Cats",
+                "description": ""
+              },
+              {
+                "label": "Dogs",
+                "description": ""
+              }
+            ]
+          },
+          "output": {
+            "answer": "Cats",
+            "status": "answered"
+          },
+          "outcome": "completed",
+          "startedAt": "2026-12-06T06:27:30.194Z",
+          "endedAt": "2026-12-06T06:27:30.240Z",
+          "state": "completed"
+        }
+      ],
+      "interactions": [
+        {
+          "stepIndex": 0,
+          "turnId": "turn_0",
+          "interactionId": "wrun_in_process_01M950JG9CK5ZVKRJE8BVHXRSC-ask-1",
+          "request": {
+            "kind": "question",
+            "prompt": "Do you want a haiku about cats or about dogs?",
+            "allowFreeform": true,
+            "display": "select",
+            "options": [
+              {
+                "id": "Cats",
+                "label": "Cats"
+              },
+              {
+                "id": "Dogs",
+                "label": "Dogs"
+              }
+            ]
+          },
+          "status": "settled",
+          "call": {
+            "callId": "toolu_fixture_1",
+            "input": {
+              "question": "Do you want a haiku about cats or about dogs?",
+              "options": [
+                {
+                  "label": "Cats",
+                  "description": ""
+                },
+                {
+                  "label": "Dogs",
+                  "description": ""
+                }
+              ]
+            },
+            "name": "ask_question"
+          },
+          "outcome": "accepted",
+          "answer": {
+            "interactionId": "wrun_in_process_01M950JG9CK5ZVKRJE8BVHXRSC-ask-1",
+            "optionId": "Cats"
+          }
+        }
+      ],
+      "openInteractions": [],
+      "usage": {
+        "total": {
+          "cacheReadTokens": 32800,
+          "cacheWriteTokens": 188,
+          "inputTokens": 32994,
+          "outputTokens": 148,
+          "costUsd": 0.005242
+        },
+        "byKind": {
+          "model": {
+            "cacheReadTokens": 32800,
+            "cacheWriteTokens": 188,
+            "inputTokens": 32994,
+            "outputTokens": 148,
+            "costUsd": 0.005242
+          }
+        }
+      }
+    }
+  }
+}

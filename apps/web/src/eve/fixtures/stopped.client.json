@@ -1,0 +1,76 @@
+{
+  "scenario": "stopped",
+  "about": "A long reply that the client cancels after a few streamed deltas.",
+  "eveVersion": "1.7.0",
+  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
+  "final": {
+    "status": "idle",
+    "session": {
+      "sessionId": "session_01M950MGC7YRJGT2NN6V8MXF7J",
+      "streamIndex": 11
+    },
+    "messages": [
+      {
+        "id": "optimistic:42880d36-6b82-4b7f-947d-5c2ea0dfbc32:user",
+        "metadata": {
+          "status": "complete",
+          "turnId": "turn_0"
+        },
+        "parts": [
+          {
+            "state": "done",
+            "text": "Write a 400-word story about a lighthouse keeper. No tools.",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "id": "turn_0:assistant",
+        "metadata": {
+          "status": "complete",
+          "turnId": "turn_0"
+        },
+        "parts": [
+          {
+            "id": "run_0.1",
+            "state": "done",
+            "stepIndex": 0,
+            "text": "**The Last Light of Marrow Point**\n\nEdda Voss had tended the lighthouse at Marrow Point for th",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      }
+    ],
+    "agents": {},
+    "selectors": {
+      "idle": true,
+      "activeTurn": null,
+      "turns": [
+        {
+          "turnId": "turn_0",
+          "status": "settled",
+          "outcome": "cancelled",
+          "startedAt": "2026-12-06T06:28:35.853Z",
+          "endedAt": "2026-12-06T06:28:37.149Z"
+        }
+      ],
+      "failures": {
+        "turn_0": null
+      },
+      "calls": [],
+      "interactions": [],
+      "openInteractions": [],
+      "usage": {
+        "total": {
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        },
+        "byKind": {}
+      }
+    }
+  }
+}

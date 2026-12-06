@@ -1,0 +1,244 @@
+{
+  "scenario": "approval-approved",
+  "about": "save_file on a project/ path asks for approval (askOncePerSession in agent/lib/approval.ts); the person approves and the stubbed save runs.",
+  "eveVersion": "1.7.0",
+  "producedBy": "eve/client SessionStore (the store useEveAgent wraps), options { optimistic: false, followAgents: true }, observed with store.observe()",
+  "final": {
+    "status": "idle",
+    "session": {
+      "sessionId": "session_01M950KMK2K4WDHXDM9YK26KX4",
+      "streamIndex": 35
+    },
+    "messages": [
+      {
+        "id": "optimistic:5c1b5e06-8c2d-4efb-aef3-8d0bf54984ff:user",
+        "metadata": {
+          "status": "complete",
+          "turnId": "turn_0"
+        },
+        "parts": [
+          {
+            "state": "done",
+            "text": "Write the text 'hello there' to project/greeting.txt in the sandbox, then save it with save_file using that same path. Reply in one line after.",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "id": "turn_0:assistant",
+        "metadata": {
+          "status": "complete",
+          "turnId": "turn_0"
+        },
+        "parts": [
+          {
+            "callId": "toolu_fixture_1",
+            "kind": "tool",
+            "label": "Write project/greeting.txt",
+            "name": "write_file",
+            "state": "completed",
+            "stepIndex": 0,
+            "type": "tool",
+            "input": {
+              "filePath": "project/greeting.txt",
+              "content": "hello there"
+            },
+            "output": {
+              "existed": false,
+              "path": "/workspace/project/greeting.txt"
+            }
+          },
+          {
+            "callId": "toolu_fixture_2",
+            "kind": "tool",
+            "label": "Save file",
+            "name": "save_file",
+            "state": "completed",
+            "stepIndex": 1,
+            "type": "tool",
+            "input": {
+              "path": "project/greeting.txt"
+            },
+            "output": {
+              "contentType": "text/plain",
+              "height": null,
+              "id": "00000000-0000-4000-8000-000000000001",
+              "name": "greeting.txt",
+              "size": 12,
+              "url": "/f/00000000-0000-4000-8000-000000000001?v=00000000-0000-4000-8000-000000000002",
+              "version": 1,
+              "versionId": "00000000-0000-4000-8000-000000000002",
+              "width": null
+            },
+            "interaction": {
+              "stepIndex": 1,
+              "turnId": "turn_0",
+              "interactionId": "h3xprjqwHt5VT7GQ",
+              "request": {
+                "allowFreeform": false,
+                "display": "confirmation",
+                "kind": "approval",
+                "options": [
+                  {
+                    "id": "approve",
+                    "label": "Approve"
+                  },
+                  {
+                    "id": "deny",
+                    "label": "Deny"
+                  }
+                ],
+                "prompt": "Approve Save file?"
+              },
+              "status": "settled",
+              "call": {
+                "callId": "toolu_fixture_2",
+                "input": {
+                  "path": "project/greeting.txt"
+                },
+                "name": "save_file"
+              },
+              "outcome": "accepted",
+              "answer": {
+                "interactionId": "h3xprjqwHt5VT7GQ",
+                "optionId": "approve"
+              }
+            }
+          },
+          {
+            "id": "run_2.0",
+            "state": "done",
+            "stepIndex": 2,
+            "text": "I wrote \"hello there\" to `project/greeting.txt` and saved it, so `greeting.txt` now shows as a file card in the chat.",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      }
+    ],
+    "agents": {},
+    "selectors": {
+      "idle": true,
+      "activeTurn": null,
+      "turns": [
+        {
+          "turnId": "turn_0",
+          "status": "settled",
+          "outcome": "completed",
+          "startedAt": "2026-12-06T06:28:07.399Z",
+          "endedAt": "2026-12-06T06:28:10.490Z"
+        }
+      ],
+      "failures": {
+        "turn_0": null
+      },
+      "calls": [
+        {
+          "callId": "toolu_fixture_1",
+          "name": "write_file",
+          "kind": "tool",
+          "label": "Write project/greeting.txt",
+          "runId": "run_0",
+          "turnId": "turn_0",
+          "input": {
+            "filePath": "project/greeting.txt",
+            "content": "hello there"
+          },
+          "output": {
+            "existed": false,
+            "path": "/workspace/project/greeting.txt"
+          },
+          "outcome": "completed",
+          "startedAt": "2026-12-06T06:28:08.390Z",
+          "endedAt": "2026-12-06T06:28:08.544Z",
+          "state": "completed"
+        },
+        {
+          "callId": "toolu_fixture_2",
+          "name": "save_file",
+          "kind": "tool",
+          "label": "Save file",
+          "runId": "run_1",
+          "turnId": "turn_0",
+          "input": {
+            "path": "project/greeting.txt"
+          },
+          "output": {
+            "contentType": "text/plain",
+            "height": null,
+            "id": "00000000-0000-4000-8000-000000000001",
+            "name": "greeting.txt",
+            "size": 12,
+            "url": "/f/00000000-0000-4000-8000-000000000001?v=00000000-0000-4000-8000-000000000002",
+            "version": 1,
+            "versionId": "00000000-0000-4000-8000-000000000002",
+            "width": null
+          },
+          "outcome": "completed",
+          "clearedBy": {
+            "interactionId": "h3xprjqwHt5VT7GQ"
+          },
+          "startedAt": "2026-12-06T06:28:09.471Z",
+          "endedAt": "2026-12-06T06:28:09.510Z",
+          "state": "completed"
+        }
+      ],
+      "interactions": [
+        {
+          "stepIndex": 1,
+          "turnId": "turn_0",
+          "interactionId": "h3xprjqwHt5VT7GQ",
+          "request": {
+            "allowFreeform": false,
+            "display": "confirmation",
+            "kind": "approval",
+            "options": [
+              {
+                "id": "approve",
+                "label": "Approve"
+              },
+              {
+                "id": "deny",
+                "label": "Deny"
+              }
+            ],
+            "prompt": "Approve Save file?"
+          },
+          "status": "settled",
+          "call": {
+            "callId": "toolu_fixture_2",
+            "input": {
+              "path": "project/greeting.txt"
+            },
+            "name": "save_file"
+          },
+          "outcome": "accepted",
+          "answer": {
+            "interactionId": "h3xprjqwHt5VT7GQ",
+            "optionId": "approve"
+          }
+        }
+      ],
+      "openInteractions": [],
+      "usage": {
+        "total": {
+          "cacheReadTokens": 49327,
+          "cacheWriteTokens": 314,
+          "inputTokens": 49649,
+          "outputTokens": 181,
+          "costUsd": 0.0075436999999999995
+        },
+        "byKind": {
+          "model": {
+            "cacheReadTokens": 49327,
+            "cacheWriteTokens": 314,
+            "inputTokens": 49649,
+            "outputTokens": 181,
+            "costUsd": 0.0075436999999999995
+          }
+        }
+      }
+    }
+  }
+}
