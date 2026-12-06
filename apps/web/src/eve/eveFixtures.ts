@@ -46,6 +46,7 @@ export function eveFixture(scenario: string) {
   const lines = decodeEveStreamLines(wire.lines);
   const sessionId = client.final.session.sessionId;
   return {
+    rawLines: wire.lines,
     lines,
     client: client.final,
     projection: eveThreadProjection({ sessionId, title: scenario, lines }),

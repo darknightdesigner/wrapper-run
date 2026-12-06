@@ -1,6 +1,7 @@
 import {
   isUnknownUnionMember,
   OrchestrationV2ThreadProjection,
+  RUN_STOPPED_BY_PROVIDER_REASON,
   RUN_STOPPED_BY_USER_REASON,
   TurnItemId,
   type OrchestrationV2TurnItem,
@@ -9,7 +10,7 @@ import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
 import { EVE_SCENARIOS, eveFixture } from "./eveFixtures";
-import { unknownEveTypes } from "./eveStream";
+import { decodeEveStreamLines, unknownEveTypes } from "./eveStream";
 import { eveThreadProjection } from "./eveThreadProjection";
 
 const encodeProjection = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ThreadProjection));
@@ -122,21 +123,26 @@ describe("eveThreadProjection", () => {
     ]);
   });
 
-  it("shows the task list as each task tool left it", () => {
+  it("keeps each task tool as a row and shows the turn's latest task list once", () => {
     const { projection } = eveFixture("tasks");
-    const lists = itemsOf("tasks", "todo_list");
-    expect(lists).toHaveLength(5);
-    expect(lists.at(-1)?.steps.map((step) => [step.text, step.status])).toEqual([
-      ["Pick a color", "completed"],
-      ["Name a fruit", "completed"],
+    expect(itemsOf("tasks", "dynamic_tool").map((item) => item.title)).toEqual([
+      "Add task",
+      "Add task",
+      "Update task",
+      "Update task",
+      "List tasks",
     ]);
-    expect(projection.plans.map((plan) => plan.status)).toEqual([
-      "superseded",
-      "superseded",
-      "superseded",
-      "superseded",
-      "completed",
+    expect(
+      itemsOf("tasks", "todo_list").map((list) =>
+        list.steps.map((step) => [step.text, step.status]),
+      ),
+    ).toEqual([
+      [
+        ["Pick a color", "completed"],
+        ["Name a fruit", "completed"],
+      ],
     ]);
+    expect(projection.plans.map((plan) => plan.status)).toEqual(["completed"]);
   });
 
   it("shows a question as a question, with the person's answer", () => {
@@ -171,14 +177,12 @@ describe("eveThreadProjection", () => {
     ).toEqual([["cancelled", "declined"]]);
   });
 
-  it("drops reasoning that never got words, keeping each file tool", () => {
+  it("drops reasoning that never got words, and names unlabeled tools as eve's client does", () => {
     expect(itemsOf("file-tools", "reasoning")).toEqual([]);
-    expect(
-      itemsOf("file-tools", "dynamic_tool").map((item) => [item.toolName, item.status]),
-    ).toEqual([
-      ["list_files", "completed"],
-      ["list_files", "completed"],
-      ["open_file", "completed"],
+    expect(itemsOf("file-tools", "dynamic_tool").map((item) => item.title)).toEqual([
+      "List files",
+      "List files",
+      "Open file",
     ]);
   });
 
@@ -207,6 +211,54 @@ describe("eveThreadProjection", () => {
     expect(itemsOf("stopped", "run_interrupt_result").map((item) => item.message)).toEqual([
       RUN_STOPPED_BY_USER_REASON,
     ]);
+  });
+
+  // Not recorded yet: the endings eve 1.7 declares for a stop while an approval is open.
+  it.each([
+    ["the person stopped it", { deliveryId: "cancel-1" }, [RUN_STOPPED_BY_USER_REASON]],
+    ["eve ended it", { turnId: "turn_0" }, [RUN_STOPPED_BY_PROVIDER_REASON]],
+  ])("a turn cancelled while an approval waits, when %s", (_case, cause, stopMessages) => {
+    const { rawLines } = eveFixture("approval-declined");
+    const paused = rawLines.findIndex((line) => JSON.stringify(line).includes('"turn.paused"'));
+    const at = "2026-12-06T06:28:30.000Z";
+    const projection = eveThreadProjection({
+      sessionId: "stopped-during-approval",
+      title: "stopped",
+      lines: decodeEveStreamLines([
+        ...rawLines.slice(0, paused + 1),
+        {
+          at,
+          facts: [
+            {
+              type: "delivery.admitted",
+              data: { deliveryId: "cancel-1", source: { control: "cancel" } },
+            },
+            {
+              type: "interaction.settled",
+              data: { interactionId: "Q3Q84Yk3HCCElGO9", outcome: "interrupted" },
+            },
+            {
+              type: "call.settled",
+              data: { callId: "toolu_fixture_2", outcome: "interrupted", reason: "turn-cancelled" },
+            },
+            { type: "turn.settled", data: { turnId: "turn_0", outcome: "cancelled", cause } },
+          ],
+        },
+      ]),
+    });
+    const statusOf = (type: OrchestrationV2TurnItem["type"]) =>
+      projection.turnItems.filter((item) => item.type === type).map((item) => item.status);
+    expect(statusOf("approval_request")).toEqual(["cancelled"]);
+    expect(statusOf("dynamic_tool")).toEqual(["interrupted"]);
+    expect(projection.runs.map((run) => run.status)).toEqual(["interrupted"]);
+    expect(
+      projection.turnItems.flatMap((item) =>
+        item.type === "run_interrupt_result" ? [item.message] : [],
+      ),
+    ).toEqual(stopMessages);
+    expect(projection.turnItems.some((item) => item.type === "run_interrupt_request")).toBe(
+      "deliveryId" in cause,
+    );
   });
 
   it("shows a failed turn's error where the reply would be", () => {

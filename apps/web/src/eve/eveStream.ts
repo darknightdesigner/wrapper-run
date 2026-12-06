@@ -1,147 +1,165 @@
 import { ForwardCompatibleUnion, isUnknownUnionMember } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-/**
- * The part of eve's session stream (`GET /eve/v1/session/:id/stream`, stream version 27) that the
- * thread translation reads. A fact type listed here must decode in full; a type eve adds later
- * decodes as unknown and is skipped, so a renamed field fails loudly while a new fact does not.
- */
+// The fields below mirror eve 1.7's declared event types (`eve/dist/src/protocol/session-events`):
+// what eve marks optional stays optional, and its open sets (outcomes, kinds, phases) stay strings.
+// A fact type listed here must decode in full; a type eve adds later decodes as unknown.
 
-const ignored = <const Type extends string>(type: Type) =>
-  Schema.Struct({ type: Schema.Literal(type), data: Schema.Unknown });
+const Scope = Schema.optional(Schema.Struct({ turnId: Schema.optional(Schema.String) }));
 
-const EveTurnSettled = Schema.Struct({
-  type: Schema.Literal("turn.settled"),
-  data: Schema.Union([
-    Schema.Struct({
-      turnId: Schema.String,
-      outcome: Schema.Literal("completed"),
-      reply: Schema.Array(Schema.String),
-    }),
-    Schema.Struct({ turnId: Schema.String, outcome: Schema.Literal("cancelled") }),
-    Schema.Struct({
-      turnId: Schema.String,
-      outcome: Schema.Literal("failed"),
-      error: Schema.Struct({ code: Schema.String, message: Schema.String }),
-    }),
-  ]),
-});
+const fact = <const Type extends string, const Data extends Schema.Top>(type: Type, data: Data) =>
+  Schema.Struct({ type: Schema.Literal(type), data, scope: Scope });
 
-const EveCallCapability = Schema.Struct({
-  kind: Schema.Literals(["tool", "agent", "control"]),
-  name: Schema.String,
-  label: Schema.optional(Schema.String),
-  hidden: Schema.optional(Schema.Boolean),
-});
+const ignored = <const Type extends string>(type: Type) => fact(type, Schema.Unknown);
 
-const EveInteractionRequest = Schema.Struct({
-  kind: Schema.Literals(["approval", "question"]),
-  prompt: Schema.String,
-  options: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
-  allowFreeform: Schema.Boolean,
-});
+const ErrorInfo = Schema.Struct({ code: Schema.String, message: Schema.String });
+
+/** A value too large for the stream, published separately. */
+const ValueReference = Schema.Struct({ preview: Schema.optional(Schema.String) });
 
 export const EveFact = ForwardCompatibleUnion(
   [
     ignored("session.started"),
-    Schema.Struct({
-      type: Schema.Literal("delivery.admitted"),
-      data: Schema.Struct({
+    fact(
+      "session.ended",
+      Schema.Struct({ outcome: Schema.String, error: Schema.optional(ErrorInfo) }),
+    ),
+    fact(
+      "delivery.admitted",
+      Schema.Struct({
         deliveryId: Schema.String,
-        source: Schema.Union([
-          Schema.Struct({ channel: Schema.String }),
-          Schema.Struct({ control: Schema.String }),
-        ]),
+        source: Schema.optional(
+          Schema.Struct({
+            channel: Schema.optional(Schema.String),
+            control: Schema.optional(Schema.String),
+          }),
+        ),
       }),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("delivery.consumed"),
-      data: Schema.Struct({
+    ),
+    fact(
+      "delivery.consumed",
+      Schema.Struct({
         deliveryId: Schema.String,
         turnId: Schema.String,
-        parts: Schema.Array(Schema.Struct({ kind: Schema.Literal("text"), text: Schema.String })),
+        parts: Schema.Array(
+          Schema.Union([
+            Schema.Struct({ kind: Schema.Literal("text"), text: Schema.String }),
+            Schema.Struct({ kind: Schema.String }),
+          ]),
+        ),
+        history: Schema.optional(Schema.Array(Schema.Unknown)),
       }),
-    }),
+    ),
     ignored("delivery.settled"),
-    Schema.Struct({
-      type: Schema.Literal("turn.started"),
-      data: Schema.Struct({ turnId: Schema.String, follows: Schema.NullOr(Schema.String) }),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("turn.paused"),
-      data: Schema.Struct({
+    fact(
+      "turn.started",
+      Schema.Struct({ turnId: Schema.String, follows: Schema.NullOr(Schema.String) }),
+    ),
+    fact(
+      "turn.paused",
+      Schema.Struct({
         turnId: Schema.String,
         awaiting: Schema.Array(Schema.Struct({ interactionId: Schema.String })),
       }),
-    }),
-    EveTurnSettled,
+    ),
+    fact(
+      "turn.settled",
+      Schema.Struct({
+        turnId: Schema.String,
+        outcome: Schema.String,
+        cause: Schema.optional(Schema.Struct({ deliveryId: Schema.optional(Schema.String) })),
+        error: Schema.optional(ErrorInfo),
+      }),
+    ),
     ignored("model.requested"),
-    Schema.Struct({
-      type: Schema.Literal("model.started"),
-      data: Schema.Struct({ runId: Schema.String, modelId: Schema.String }),
-    }),
+    fact("model.started", Schema.Struct({ runId: Schema.String, modelId: Schema.String })),
     ignored("model.settled"),
-    Schema.Struct({
-      type: Schema.Literal("content.completed"),
-      data: Schema.Struct({
+    fact(
+      "content.completed",
+      Schema.Struct({
         partId: Schema.String,
-        kind: Schema.Literals(["text", "reasoning"]),
-        phase: Schema.Literals(["reply", "narration"]),
-        value: Schema.String,
+        kind: Schema.String,
+        phase: Schema.String,
+        value: Schema.optional(Schema.Unknown),
+        valueRef: Schema.optional(ValueReference),
+        fallbackText: Schema.optional(Schema.String),
         interrupted: Schema.optional(Schema.Boolean),
       }),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("call.requested"),
-      data: Schema.Struct({
+    ),
+    fact(
+      "call.requested",
+      Schema.Struct({
         callId: Schema.String,
-        capability: EveCallCapability,
-        input: Schema.Unknown,
+        owner: Schema.Struct({ callId: Schema.optional(Schema.String) }),
+        capability: Schema.Struct({
+          kind: Schema.String,
+          name: Schema.String,
+          label: Schema.optional(Schema.String),
+          hidden: Schema.optional(Schema.Boolean),
+        }),
+        input: Schema.optional(Schema.Unknown),
+        inputRef: Schema.optional(ValueReference),
       }),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("call.started"),
-      data: Schema.Struct({ callId: Schema.String }),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("call.settled"),
-      data: Schema.Struct({
+    ),
+    fact("call.started", Schema.Struct({ callId: Schema.String })),
+    fact(
+      "call.settled",
+      Schema.Struct({
         callId: Schema.String,
-        outcome: Schema.Literals(["completed", "failed", "rejected"]),
+        outcome: Schema.String,
         output: Schema.optional(Schema.Unknown),
-        error: Schema.optional(Schema.Struct({ code: Schema.String, message: Schema.String })),
+        outputRef: Schema.optional(ValueReference),
+        outputOf: Schema.optional(Schema.Struct({ callId: Schema.String })),
+        error: Schema.optional(ErrorInfo),
+        label: Schema.optional(Schema.String),
       }),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("interaction.opened"),
-      data: Schema.Struct({
+    ),
+    fact(
+      "interaction.opened",
+      Schema.Struct({
         interactionId: Schema.String,
-        request: EveInteractionRequest,
-        subject: Schema.Struct({ callId: Schema.String }),
-      }),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("interaction.settled"),
-      data: Schema.Struct({
-        interactionId: Schema.String,
-        outcome: Schema.Literals(["accepted", "declined"]),
-        response: Schema.Struct({
-          optionId: Schema.optional(Schema.String),
-          text: Schema.optional(Schema.String),
+        subject: Schema.Struct({ callId: Schema.optional(Schema.String) }),
+        request: Schema.Struct({
+          kind: Schema.String,
+          prompt: Schema.String,
+          options: Schema.optional(
+            Schema.Array(
+              Schema.Struct({
+                id: Schema.String,
+                label: Schema.String,
+                description: Schema.optional(Schema.String),
+              }),
+            ),
+          ),
+          allowFreeform: Schema.optional(Schema.Boolean),
         }),
       }),
-    }),
+    ),
+    fact(
+      "interaction.settled",
+      Schema.Struct({
+        interactionId: Schema.String,
+        outcome: Schema.String,
+        response: Schema.optional(
+          Schema.Struct({
+            optionId: Schema.optional(Schema.String),
+            text: Schema.optional(Schema.String),
+          }),
+        ),
+      }),
+    ),
     ignored("response.submitted"),
     ignored("response.admitted"),
     ignored("response.settled"),
     ignored("task.started"),
-    Schema.Struct({
-      type: Schema.Literal("child.opened"),
-      data: Schema.Struct({
+    ignored("task.ended"),
+    fact(
+      "child.opened",
+      Schema.Struct({
         sessionId: Schema.String,
-        owner: Schema.Struct({ callId: Schema.String }),
+        owner: Schema.Struct({ callId: Schema.optional(Schema.String) }),
       }),
-    }),
+    ),
     ignored("child.sent"),
     ignored("usage.recorded"),
   ],
@@ -156,7 +174,7 @@ export const EveProgress = ForwardCompatibleUnion(
       data: Schema.Struct({
         partId: Schema.String,
         delta: Schema.String,
-        kind: Schema.optional(Schema.Literals(["text", "reasoning"])),
+        kind: Schema.optional(Schema.String),
       }),
     }),
     ignored("call.input"),
