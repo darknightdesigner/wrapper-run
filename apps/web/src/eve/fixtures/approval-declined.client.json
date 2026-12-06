@@ -1,0 +1,37 @@
+{
+  "final": {
+    "session": {
+      "sessionId": "session_01M950KSJVFZSC4VDEXZETJPXW"
+    },
+    "messages": [
+      {
+        "parts": [
+          {
+            "type": "text",
+            "text": "Write the text 'hello there' to project/greeting.txt in the sandbox, then save it with save_file using that same path. Reply in one line after."
+          }
+        ]
+      },
+      {
+        "parts": [
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_1",
+            "kind": "tool",
+            "state": "completed"
+          },
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_2",
+            "kind": "tool",
+            "state": "rejected"
+          },
+          {
+            "type": "text",
+            "text": "I didn't save it, as you chose."
+          }
+        ]
+      }
+    ]
+  }
+}

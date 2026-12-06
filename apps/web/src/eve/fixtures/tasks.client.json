@@ -1,0 +1,55 @@
+{
+  "final": {
+    "session": {
+      "sessionId": "session_01M950GBEE8HDHQY82AHRY037C"
+    },
+    "messages": [
+      {
+        "parts": [
+          {
+            "type": "text",
+            "text": "Use your task tools: add two tasks ('Pick a color' and 'Name a fruit'), mark both completed with update_task, then call list_tasks, then reply in one line with a color and a fruit. Don't use the sandbox."
+          }
+        ]
+      },
+      {
+        "parts": [
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_1",
+            "kind": "tool",
+            "state": "completed"
+          },
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_2",
+            "kind": "tool",
+            "state": "completed"
+          },
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_3",
+            "kind": "tool",
+            "state": "completed"
+          },
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_4",
+            "kind": "tool",
+            "state": "completed"
+          },
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_5",
+            "kind": "tool",
+            "state": "completed"
+          },
+          {
+            "type": "text",
+            "text": "Teal and mango."
+          }
+        ]
+      }
+    ]
+  }
+}
