@@ -5,16 +5,8 @@ pretend to be a T3 server? Yes, mostly. All 13 recorded eve conversations draw t
 read-only timeline (`ReadOnlyThreadTimeline`, the one the guest page and linked threads use), with
 no change to any T3 file. What is left are display gaps, listed below.
 
-The code is fork-only and lives in [`apps/web/src/eve/`](../../apps/web/src/eve):
-
-| File                                 | What it does                                                                                                                                                                                                                                              |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `eveStream.ts`                       | The shape of eve's stream lines we read, mirroring eve 1.7's own declared types.                                                                                                                                                                          |
-| `eveThreadProjection.ts`             | Turns one eve session into the thread shape T3's screens draw (`OrchestrationV2ThreadProjection`). Pure functions.                                                                                                                                        |
-| `eveTurnItemSource.ts`               | Lets an opened row read its details from the translated thread itself.                                                                                                                                                                                    |
-| `fixtures/`                          | The 13 recorded conversations (eve 1.7.0, made-up content). `*.wire.json` holds the same data as recorded (the repo formatter re-wrapped it); `*.client.json` keeps only eve's client's final state, which the tests compare against.                     |
-| `eveThreadProjection.test.ts`        | Every fixture translates, nothing eve sent is unknown, T3's own schema accepts the result, and it shows every text and tool eve's own client shows. Plus precise checks per scenario, and one stop-during-approval case built from eve's declared shapes. |
-| `EveThreadTimeline.browser.test.tsx` | Draws each fixture through the real timeline, opens its work, and checks the words a person reads.                                                                                                                                                        |
+The code is fork-only and lives in [`apps/web/src/eve/`](../../apps/web/src/eve). Its fixtures are
+trimmed to the events the translator reads, except `plain-text`, which stays as recorded.
 
 ## What the translation reads
 
@@ -25,14 +17,6 @@ The client state loses things the screens need:
 - A failed turn has no message there. The stream puts the error on the turn, where it can be drawn.
 - The client state has no times on parts, so "Worked for 3s" could not be shown.
 - The stream is eve's stored history: reconnecting or loading history returns the same lines.
-
-No `eve` package was added. `eveStream.ts` declares the fields we read the way eve's own types
-declare them (`eve/dist/src/protocol/session-events`): what eve marks optional stays optional, and
-eve's open sets (outcomes, kinds, phases) stay plain strings, so a value eve adds later falls to a
-default branch as in eve's own selectors. A fact type we list must still decode in full, so a field
-eve renames or removes fails the tests loudly; a new fact type is skipped and named by the "every
-fact is known" test. A child session read through eve's client arrives as parsed events, which
-`eveEventsAsStreamLines` turns back into lines.
 
 ## What each eve piece becomes
 
@@ -119,14 +103,6 @@ source is named in each row.
 12. **Cost and tokens** (`usage.recorded`) are not shown. T3 shows usage outside the timeline.
 13. **Who sent a message** (`principal`) is dropped; every person's message reads as "You". This
     matters for multi-user. T3's guest messages (`linkedSender`, guest names) are the pattern.
-14. **Single line breaks join.** The haiku's three lines show as one line, because T3's Markdown
-    treats one line break as a space in every reply, for every provider.
-15. **No eve icon.** The subagent avatar shows "EV" initials. Fix when the UI is wired.
-16. **Not recorded yet:** `edit_file`, `web_fetch`, `web_search`, `glob`, `grep`, `propose_plan`, a
-    stop while a tool runs or an approval waits, a retried model run, a session failure, sign-in, budget, and a
-    free-standing question. Unknown tools draw as generic tool rows and the other endings follow
-    eve's declared shapes, but none of them has a real sample yet. `propose_plan` would map to
-    T3's `proposed_plan` once recorded.
 
 ### The screens expect it, eve does not provide it
 
@@ -170,35 +146,22 @@ source is named in each row.
    `send({ answers })`, stop is `cancel()`.
 5. **A place in the sidebar.** Follow the linked-environment pattern: an "eve" group whose threads
    open in a pane like `LinkedThreadPane`, listed from the cloud's chat rows.
-
-### What the final review flagged for the live hookup
-
-An independent review approved the translator and listed these. None matters until a live stream
-exists; each needs handling then.
-
-1. **A stream replayed from the start duplicates rows.** Messages, tool calls and stop rows are
-   added again under the same row ids. On reconnect the lines must replace what was there, not be
-   appended.
-2. **A streamed chunk with no kind is treated as reply text.** eve's own client ignores such a
-   chunk. A view that joins in the middle of a thinking block would briefly show that thinking as
-   reply text until the part finishes.
-3. **An approval or question still open when its turn ends stays "waiting".** An open tool call in
-   the same spot correctly becomes interrupted. The hand-built stop test only covers the case where
-   eve closes the approval itself.
-4. **An approval for a call from an abandoned model run still draws.** Only the call is hidden.
-5. **A pending `save_file` approval is labelled "Command approval" with a terminal icon.**
-6. **The browser test only checks that text is present,** after expanding all folded work. It would
-   still pass if a reply were wrongly folded away or a failed tool lost its red state. The unit
-   tests cover statuses and hidden text.
+6. **Replace rows on reconnect.** A stream replayed from the start adds messages, tool calls and
+   stop rows again under the same ids.
+7. **Ignore a streamed chunk with no kind.** It is read as reply text, so a view that joins
+   mid-thought briefly shows thinking as the reply; eve's client ignores it.
+8. **End an open approval or question with its turn.** It stays "waiting" when the turn ends, while
+   an open tool call correctly becomes interrupted.
+9. **Hide an approval for a call from an abandoned model run.** Only the call is hidden today.
+10. **Label a `save_file` approval correctly.** A pending one reads "Command approval" with a
+    terminal icon.
+11. **Check more than text in the browser test.** It passes even if a reply were wrongly folded away
+    or a failed tool lost its red state; the unit tests cover statuses and hidden text.
 
 ## Re-recording after an eve upgrade
 
 The recorder lives with the fixtures outside this repo (`eve-fixtures/scripts/`, see its README).
-Re-record, copy the `*.wire.json` files and the `final` part of each `*.client.json` into
-`fixtures/`, and run the two test files. A failing "every fact is known" test names the new eve
-facts to map; a failing decode names a field eve changed.
-
-The browser test is one file with one case per conversation. T3 keeps browser tests rare because
-they are slow; this one stays because it is the proof that the real screens can draw eve. It reads
-eve's own words, and T3's wording only through T3's own label function, so a copy change upstream
-does not break it.
+Re-record, copy the files into `fixtures/`, trim them as the current ones are (wire files lose the
+event types the translator skips and the recording metadata, except `plain-text`; client files keep
+only the session id and message parts), and run the two test files. A failing "every fact is
+known" test names the new eve facts to map; a failing decode names a field eve changed.

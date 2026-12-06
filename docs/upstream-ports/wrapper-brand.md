@@ -15,14 +15,7 @@ This is our own design: upstream has no white-label seam beyond `APP_BASE_NAME`.
 
 ## How it works
 
-`wrapperBrandPlugin()` runs first in the web build (`apps/web/vite.config.ts`, including dev and tests), in every desktop bundle (`apps/desktop/vite.config.ts`), and in the server bundle (`apps/server/vite.config.ts`), which is both the local server the desktop app runs and the `t3` command. The desktop packaging script applies the same table to what it writes itself. It rewrites first-party modules, never `node_modules`:
-
-| Upstream text                                                    | Shipped as                      |
-| ---------------------------------------------------------------- | ------------------------------- |
-| `T3 Code` (also `T3-Code` in compounds and `T3%20Code` in links) | `Wrapper`                       |
-| `T3 Connect`                                                     | `Wrapper Connect`               |
-| `pingdotgg/t3code`                                               | `darknightdesigner/wrapper-run` |
-| `app.t3.codes` and `nightly.app.t3.codes`                        | `app.wrapper.run`               |
+`wrapperBrandPlugin()` runs first in the web build (`apps/web/vite.config.ts`, including dev and tests), in every desktop bundle (`apps/desktop/vite.config.ts`), and in the server bundle (`apps/server/vite.config.ts`), which is both the local server the desktop app runs and the `t3` command. The desktop packaging script applies the same table to what it writes itself. It rewrites first-party modules, never `node_modules`, using the `BRAND` table in the plugin.
 
 GT finds a translation by a hash of its English message, so a renamed message would lose its translation. The plugin therefore also rewrites each translation catalog as it is bundled: it renames the text and moves the entry to the key GT computes for the renamed English. Three details keep that true:
 
@@ -84,8 +77,8 @@ Choices made so the app shows no T3 mark. Each is easy to change:
 - **The privacy link.** It opens `docs/user/telemetry.md` in this repository because Wrapper has no policy page. That page is upstream's text: it describes T3 Code's telemetry, which this fork ships switched off. It needs a real Wrapper policy, or the link and the "usage data Wrapper collects" copy beside it should go.
 - **Publisher "Wrapper" and homepage `wrapper.run`** in the packaged desktop app, matching `run.wrapper.desktop.metainfo.xml`.
 - **The model manifest** the server refreshes is read from this repository's `main`, not T3's.
-- **Commits the server makes for GitHub stack rebases** use the same author address as its other commits, `t3code@users.noreply.github.com`, instead of `noreply@t3.codes`, which is on T3's domain and would show in the user's git history.
-- **No install script.** Where the server suggested T3's install script (`apps/server/src/cli/install.ts`, `apps/server/src/cloud/servicePreflight.ts`), it now names only the desktop app or the version to install.
+- **The stack-rebase committer address** `t3code@users.noreply.github.com`, as the server's other commits use.
+- **No install script.** The server names only the desktop app or the version to install.
 
 ## Accepted exceptions
 
@@ -96,24 +89,19 @@ These still show T3 to a person on purpose. Each needs something only the owner 
 | **GitHub App sign-in** opens T3's own GitHub App (`packages/source-control-github/src/shared/definition.ts`), which the server is tied to, with T3's icon (`T3AppIcon.tsx`) beside it.                                                                                                                                      | Registering a Wrapper GitHub App, then pointing the definition at it.               |
 | **`npx t3` commands and the `t3` binary name** (`npx t3 triage`, `sudo npx t3 browser setup`, `t3@<version>` in update and service messages). `npx t3 triage` runs T3's own package, so it files on T3's repository; the in-app triage files on this one.                                                                   | Publishing a Wrapper npm package and binary.                                        |
 | **App icons, favicon and splash art** in `assets/`, `apps/web/public`, `T3AppIcon.tsx`, the T3 glyph `T3Wordmark.tsx` draws in chat rows, and the wordmark drawn in the DMG backgrounds (their text is renamed).                                                                                                            | The owner supplying Wrapper art.                                                    |
-| **The `t3` launcher's marker**, the comment "Written by T3 Code: runs the desktop app's bundled t3 CLI." inside the launcher script the desktop app writes. The app compares it byte for byte with launchers earlier builds wrote.                                                                                          | Changing the marker in source together with a check that still accepts the old one. |
 | **"T3" naming things whose identifier is still `t3`**: the `~/.t3` home folder ("T3 home"), `t3.json`, branch prefix examples, version strings such as `0.2.2-t3.4`, diagnostics process names, and the GNOME extension's id `snap-shot@t3.codes`. Renaming the word while the folder or file keeps its name would mislead. | Renaming the identifiers themselves, which needs a migration for existing installs. |
 
-## Beyond the finish line
+## Outside the guard
 
-The guard's finish line is T3's three product names and links to T3's sites and repository. These are outside it and still say T3:
+The guard checks T3's three product names and links to T3's sites and repository. These still say T3:
 
-- **"T3" on its own** in prose such as "T3 can" or "the T3 team". Many of those mean the `t3` identifiers above, so they need reading one by one rather than a table row.
+- **"T3" on its own** in prose such as "T3 can" or "the T3 team". Many of those mean the `t3` identifiers above, so they need reading one by one.
 - **Docs the app links to.** The FAQ, workflows, troubleshooting and telemetry pages open in this repository, where they are upstream's text.
 - **The server's package manifest**, which the bundle inlines whole for its version, still names T3's repository in a field nothing shows.
-- **Translator notes.** GT keeps each message's `context` in the bundle, and some name T3 Code. Translators read them; the app never shows them.
-
-## Left as upstream has it
-
-- Internal identifiers: `@t3tools/*`, `t3code:` storage keys, `T3CODE_*` variables, the `t3` command, theme ids, lint rule names, the `t3.json` schema id.
-- "T3 Chat" inside the Connect account-linking flow, which is switched off. It is T3's own product, so renaming it would be false.
-- Licence and attribution text.
+- **Internal identifiers**: `@t3tools/*`, `t3code:` storage keys, `T3CODE_*` variables, theme ids and lint rule names.
+- **"T3 Chat"** inside the switched-off Connect account-linking flow. It is T3's own product, so renaming it would be false.
+- **Licence and attribution text.**
 
 ## The guard
 
-[`scripts/lib/wrapper-brand.test.ts`](../../scripts/lib/wrapper-brand.test.ts) enforces the finish line: no T3 product name ("T3 Code", "T3 Connect", "T3 Chat") and no link to T3's sites (`t3.codes`, `t3.chat`, `t3.tools`, `t3.gg`), repository, GitHub App or store listings in what the web app, desktop app, local server and `t3` command ship. It renames their source (each app's own, the GNOME extension, `apps/server/src` and every workspace package, less test-only files) and every catalog, drops GT's translator notes and the `COMPARED_AS_WRITTEN` strings, then fails on any of those patterns. Names split across lines or by markup (`<strong>T3</strong> Code`, `T3{" "}Code`) count, and so does the T3 glyph (`<T3Wordmark />`) followed by "Code". It knows only those patterns, so a new kind of T3 link needs a new pattern. It runs in Wrapper CI. After an upstream merge it fails when upstream adds a link to a T3 site the table does not cover: decide where that link should go, then add a table row or a hand edit. It also proves each `COMPARED_AS_WRITTEN` string is still in the source and survives the rename. It does not check what the packaging script writes or the artwork. Its allow-list names each file where T3 Chat may appear (the switched-off Connect flow; a translation may name T3 Chat only where its English message does), the `t3.json` schema id with the link in its description, and the GitHub App exception, and should stay that short.
+[`scripts/lib/wrapper-brand.test.ts`](../../scripts/lib/wrapper-brand.test.ts) renames everything the apps, server and `t3` command bundle, plus every catalog, and fails on any T3 product name or link to a T3 site, repository, GitHub App or store listing, including names split by markup. It runs in Wrapper CI; when it fails after an upstream merge, add a `BRAND` row or a hand edit for the new mark. It also proves each `COMPARED_AS_WRITTEN` string survives the rename, and its short allow-list names the T3 Chat files, the `t3.json` schema id and the GitHub App exception.
