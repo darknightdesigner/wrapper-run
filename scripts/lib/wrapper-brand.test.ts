@@ -6,17 +6,14 @@ import { expect, it } from "vite-plus/test";
 import { rebrandCatalog, rebrandModule, TRANSLATOR_NOTE } from "./wrapper-brand.ts";
 
 const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../..");
-// What the web and desktop apps bundle: their own source and the workspace packages they import.
+// What the web and desktop apps can bundle: their own source and every workspace package, less
+// the packages' `src/server` halves, which only the server loads and the rename does not reach.
 const SHIPPED_SOURCES = [
   "apps/web/index.html",
   "apps/web/src",
   "apps/desktop/src",
-  "packages/client-runtime/src",
-  "packages/contracts/src",
-  "packages/provider-core/src",
-  "packages/shared/src",
-  "packages/ssh/src",
-  "packages/tailscale/src",
+  "apps/desktop/gnome-extension",
+  ...NodeFS.readdirSync(NodePath.join(REPO_ROOT, "packages")).map((name) => `packages/${name}/src`),
 ];
 // Copied into the web build as written, so the bundler never renames them.
 const SHIPPED_AS_WRITTEN = ["apps/web/public"];
@@ -33,7 +30,8 @@ const ALLOWED: ReadonlyArray<{ readonly file: RegExp; readonly mark: RegExp }> =
     file: /(?:components\/(?:clerk|cloud)\/|cloud\/managedRelayState\.ts|\/relay\/|\/relay\.ts|\/translations\/)/,
     mark: /^(?:T3(?:\s+|-|%20)Chat|t3\.chat)$/,
   },
-  // The t3.json schema id is a file format identifier, not a link the app opens.
+  // The t3.json schema id and the link in its description: a file format's identity, written into
+  // the schema that editors read, not a link the app opens.
   { file: /contracts\/src\/t3ProjectFile\.ts$/, mark: /^t3\.codes$/ },
   // Open decision: copied thread and pairing links still use T3's hosted app. The origin is a
   // contract with the server, the mobile apps and their universal links, so it cannot be renamed
@@ -45,7 +43,7 @@ const sourceFiles = (path: string): ReadonlyArray<string> =>
   NodeFS.statSync(path).isDirectory()
     ? NodeFS.readdirSync(path).flatMap((child) => sourceFiles(NodePath.join(path, child)))
     : /\.(?:[cm]?[jt]sx?|html|webmanifest)$/.test(path) &&
-        !/\.test\.|[\\/]translations[\\/]/.test(path)
+        !/\.test\.|[\\/]translations[\\/]|[\\/]src[\\/]server[\\/]/.test(path)
       ? [path]
       : [];
 
