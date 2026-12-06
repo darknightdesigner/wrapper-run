@@ -2,7 +2,7 @@
 
 The local-first desktop and web workspace for coding agents.
 
-[Website](https://wrapper.run) · [Docs](./docs/README.md)
+[Website](https://wrapper.run) · [Development runbook](./docs/operations/00_development.md)
 
 > **Notice:** Wrapper is an unofficial, independent project built on the MIT-licensed source code of T3 Code (`pingdotgg/t3code`). It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. See [TRADEMARK.md](./TRADEMARK.md).
 
