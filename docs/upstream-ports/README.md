@@ -23,3 +23,7 @@ This directory tracks daily upstream scans and selective provider ports from `pi
 node scripts/upstream-t3-port/scan.ts --markdown
 node scripts/upstream-t3-port/scan.ts --json --max 500
 ```
+
+## Running the test suite during a sync
+
+Point Git at an empty global config first, for example `GIT_CONFIG_GLOBAL=$(mktemp) vp test run`. Some upstream server tests write hooks into `git rev-parse --git-path hooks`, which follows a global `core.hooksPath`; without this they overwrite the machine's own global hooks.
