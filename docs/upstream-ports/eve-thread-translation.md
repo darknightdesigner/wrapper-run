@@ -1,20 +1,20 @@
 # eve conversations in T3's thread screens
 
 Can T3's thread screens draw a conversation from eve, the cloud agent, without making the cloud
-pretend to be a T3 server? Yes, mostly. Every recorded eve conversation draws through T3's real
-read-only timeline (`ReadOnlyThreadTimeline`, the same one the guest page and linked threads use),
-with no change to any T3 file. What is left are small display gaps, listed below.
+pretend to be a T3 server? Yes, mostly. All 13 recorded eve conversations draw through T3's real
+read-only timeline (`ReadOnlyThreadTimeline`, the one the guest page and linked threads use), with
+no change to any T3 file. What is left are display gaps, listed below.
 
 The code is fork-only and lives in [`apps/web/src/eve/`](../../apps/web/src/eve):
 
-| File                                 | What it does                                                                                                                                                                                                                          |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `eveStream.ts`                       | The shape of eve's stream lines we read, written as a schema. A renamed field fails to decode; a fact type eve adds later is skipped.                                                                                                 |
-| `eveThreadProjection.ts`             | Turns one eve session into the thread shape T3's screens draw (`OrchestrationV2ThreadProjection`). Pure functions.                                                                                                                    |
-| `eveTurnItemSource.ts`               | Lets an opened row read its details from the translated thread itself.                                                                                                                                                                |
-| `fixtures/`                          | The 13 recorded conversations (eve 1.7.0, made-up content). `*.wire.json` holds the same data as recorded (the repo formatter re-wrapped it); `*.client.json` keeps only eve's client's final state, which the tests compare against. |
-| `eveThreadProjection.test.ts`        | Every fixture translates, nothing eve sent is unknown, T3's own schema accepts the result, and it shows every text and tool eve's own client shows. Plus a few precise checks per scenario.                                           |
-| `EveThreadTimeline.browser.test.tsx` | Draws each fixture through the real timeline and checks what a person reads.                                                                                                                                                          |
+| File                                 | What it does                                                                                                                                                                                                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eveStream.ts`                       | The shape of eve's stream lines we read, mirroring eve 1.7's own declared types.                                                                                                                                                                          |
+| `eveThreadProjection.ts`             | Turns one eve session into the thread shape T3's screens draw (`OrchestrationV2ThreadProjection`). Pure functions.                                                                                                                                        |
+| `eveTurnItemSource.ts`               | Lets an opened row read its details from the translated thread itself.                                                                                                                                                                                    |
+| `fixtures/`                          | The 13 recorded conversations (eve 1.7.0, made-up content). `*.wire.json` holds the same data as recorded (the repo formatter re-wrapped it); `*.client.json` keeps only eve's client's final state, which the tests compare against.                     |
+| `eveThreadProjection.test.ts`        | Every fixture translates, nothing eve sent is unknown, T3's own schema accepts the result, and it shows every text and tool eve's own client shows. Plus precise checks per scenario, and one stop-during-approval case built from eve's declared shapes. |
+| `EveThreadTimeline.browser.test.tsx` | Draws each fixture through the real timeline, opens its work, and checks the words a person reads.                                                                                                                                                        |
 
 ## What the translation reads
 
@@ -26,40 +26,51 @@ The client state loses things the screens need:
 - The client state has no times on parts, so "Worked for 3s" could not be shown.
 - The stream is eve's stored history: reconnecting or loading history returns the same lines.
 
-No `eve` package was added. The few shapes we read are declared in our own schema, so an eve
-upgrade that changes them fails the tests instead of drawing something wrong. A child session read
-through eve's client arrives as parsed events, which `eveEventsAsStreamLines` turns back into lines.
+No `eve` package was added. `eveStream.ts` declares the fields we read the way eve's own types
+declare them (`eve/dist/src/protocol/session-events`): what eve marks optional stays optional, and
+eve's open sets (outcomes, kinds, phases) stay plain strings, so a value eve adds later falls to a
+default branch as in eve's own selectors. A fact type we list must still decode in full, so a field
+eve renames or removes fails the tests loudly; a new fact type is skipped and named by the "every
+fact is known" test. A child session read through eve's client arrives as parsed events, which
+`eveEventsAsStreamLines` turns back into lines.
 
 ## What each eve piece becomes
 
-Patterns are copied from T3's provider adapters; the source is named in each row.
+Patterns are copied from T3's provider adapters, or from eve's own client where T3 has none; the
+source is named in each row.
 
-| eve                                                                                                                                                                                    | T3 item                                                                                        | Copied from                                     |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `turn.started` … `turn.settled`                                                                                                                                                        | one run: `completed`, `interrupted` (stopped), `failed`, `waiting` while paused                | the orchestrator's run statuses                 |
-| `delivery.consumed` with text                                                                                                                                                          | `user_message` (`turn_start`; a second message in the same turn is a `steer`)                  |                                                 |
-| `content.completed`, `kind: text`                                                                                                                                                      | `assistant_message`; the turn's `reply` is marked `final_answer`, narration has no phase       | `ClaudeAdapterV2.ts`, ACP adapter               |
-| `content.completed`, `kind: reasoning`                                                                                                                                                 | `reasoning`                                                                                    |                                                 |
-| `content.completed` with `interrupted: true`                                                                                                                                           | the message's status is `interrupted`                                                          |                                                 |
-| `content.delta` (a part not finished yet)                                                                                                                                              | the same item with `streaming: true`; dropped if the turn ends first, as eve's client drops it |                                                 |
-| `call.*` for `bash`                                                                                                                                                                    | `command_execution` (command, stdout + stderr, exit code; a non-zero exit shows failed)        | `openCodeToolTurnItem`, `openCodeCommandFailed` |
-| `call.*` for `write_file`                                                                                                                                                              | `file_change` (path, new text)                                                                 | OpenCode `toolItems.ts`                         |
-| `call.*` for `add_task`, `update_task`, `list_tasks`                                                                                                                                   | `todo_list` with the whole list the tool returned; older lists marked superseded               | `ClaudeAdapterV2.ts` (TodoWrite)                |
-| `call.*` with `kind: agent`                                                                                                                                                            | `subagent` with the task, the result, and a link to the child session's own thread             |                                                 |
-| any other `call.*` (`read_file`, `list_files`, `open_file`, `save_file`, …)                                                                                                            | `dynamic_tool` with name, input and output                                                     | OpenCode `toolItems.ts`                         |
-| `call.settled` `failed`                                                                                                                                                                | the tool's status is `failed`; its message is the output                                       |                                                 |
-| `call.settled` `rejected`                                                                                                                                                              | status `cancelled` and `toolNonExecutionKind: "declined"`                                      | `CodexAdapterV2.ts`                             |
-| `call.*` with `kind: control` or `hidden: true` (`eve__task_wait`)                                                                                                                     | left out, as eve's own `showsActivity` does                                                    | eve docs                                        |
-| `interaction.opened`, `kind: approval`                                                                                                                                                 | `approval_request`: waiting, then `completed` (approved) or `cancelled` (declined)             | the orchestrator's approval answer              |
-| `interaction.opened`, `kind: question`                                                                                                                                                 | `user_input_request` in place of the `ask_question` tool, with the answer                      | the orchestrator; OpenCode's question fallbacks |
-| `turn.settled` `cancelled` (after a cancel delivery)                                                                                                                                   | `run_interrupt_request` + `run_interrupt_result` "Stopped by user"                             | `runInterruptResult.ts`                         |
-| `turn.settled` `failed`                                                                                                                                                                | `error` item with eve's code and message ("Provider error")                                    |                                                 |
-| `child.opened`                                                                                                                                                                         | the subagent item's `childThreadId`                                                            |                                                 |
-| `model.started`                                                                                                                                                                        | the thread's model name                                                                        |                                                 |
-| `session.started`, `delivery.admitted`/`settled`, `model.requested`/`settled`, `response.*`, `task.started`, `child.sent`, `usage.recorded`, `call.input`, `call.progress`, heartbeats | read but not drawn (see gaps)                                                                  |                                                 |
-
-Message part types (`text`, `reasoning`, `tool`) all come from the stream facts above; `file` and
-`interaction` parts were never recorded and are not mapped.
+| eve                                                                                                                                                                                          | T3 item                                                                                                                              | Copied from                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| `turn.started` … `turn.settled`                                                                                                                                                              | one run: `completed`, `interrupted` (cancelled), `failed`, `waiting` while paused                                                    | the orchestrator's run statuses                                |
+| `delivery.consumed` text parts                                                                                                                                                               | `user_message` (`turn_start`; a second message in the same turn is a `steer`)                                                        |                                                                |
+| a subagent's task message (source channel `subagent`)                                                                                                                                        | `user_message` created by the agent, not the person                                                                                  | `NATIVE_SUBAGENT_TURN_ORIGIN` in `RunExecutionService.ts`      |
+| `content.completed`, `kind: text`                                                                                                                                                            | `assistant_message`; the turn's `reply` is marked `final_answer`, anything else has no phase                                         | `ClaudeAdapterV2.ts`, ACP adapter                              |
+| `content.completed`, `kind: reasoning`                                                                                                                                                       | `reasoning`                                                                                                                          |                                                                |
+| `content.completed` with `interrupted: true`                                                                                                                                                 | the message's status is `interrupted`                                                                                                |                                                                |
+| `content.completed` with `valueRef` instead of `value`                                                                                                                                       | the text eve gives as `fallbackText` or the reference's preview                                                                      |                                                                |
+| `content.delta` (a part not finished yet)                                                                                                                                                    | the same item with `streaming: true`; dropped if the turn ends first, as eve's client drops it                                       |                                                                |
+| `call.*` for `bash`                                                                                                                                                                          | `command_execution` (command, stdout + stderr, exit code; a non-zero exit shows failed)                                              | `openCodeToolTurnItem`, `openCodeCommandFailed`                |
+| `call.*` for `write_file`                                                                                                                                                                    | `file_change` (path, new text)                                                                                                       | OpenCode `toolItems.ts`                                        |
+| `call.*` with `kind: agent`                                                                                                                                                                  | `subagent` with the task, the result, and a link to the child session's own thread                                                   |                                                                |
+| any other `call.*` (`read_file`, `list_files`, `open_file`, `save_file`, task tools, …)                                                                                                      | `dynamic_tool` with name, input and output                                                                                           | OpenCode `toolItems.ts`                                        |
+| `add_task`, `update_task`, `list_tasks` that completed                                                                                                                                       | also one `todo_list` per turn with the latest list the tools returned, placed at the first change; a later turn's list supersedes it | Claude's TaskCreate/TaskUpdate/TaskList (`ClaudeAdapterV2.ts`) |
+| a call's title                                                                                                                                                                               | `call.settled.label`, else `capability.label`, else the tool name made readable ("Save file")                                        | eve's own `callLabel` and `displayTitle`                       |
+| `call.settled` `failed` (or an outcome eve adds later)                                                                                                                                       | status `failed`; the output, or eve's error message when there is none                                                               | eve's `callState`                                              |
+| `call.settled` `rejected`                                                                                                                                                                    | status `cancelled` and `toolNonExecutionKind: "declined"`                                                                            | `CodexAdapterV2.ts`                                            |
+| `call.settled` `interrupted` / `abandoned`                                                                                                                                                   | status `interrupted` / `cancelled` (both read as stopped)                                                                            | eve's `callState`                                              |
+| a call still open when its turn ends                                                                                                                                                         | status `interrupted`                                                                                                                 |                                                                |
+| `call.*` with `kind: control` or `hidden: true` (`eve__task_wait`)                                                                                                                           | left out, as eve's own `showsActivity` does                                                                                          | eve docs                                                       |
+| `interaction.opened`, `kind: approval`                                                                                                                                                       | `approval_request`: waiting, then `completed` if accepted, `cancelled` for any other ending                                          | the orchestrator's approval answer                             |
+| `interaction.opened`, `kind: question` about a tool call                                                                                                                                     | `user_input_request` in place of the `ask_question` tool, with the answer                                                            | the orchestrator; OpenCode's question fallbacks                |
+| a question relayed from a subagent, or about no call                                                                                                                                         | its own `user_input_request` row, beside the subagent row                                                                            |                                                                |
+| `turn.settled` `cancelled` caused by the person's cancel delivery                                                                                                                            | `run_interrupt_request` + `run_interrupt_result` "Stopped by user"                                                                   | `runInterruptResult.ts`                                        |
+| `turn.settled` `cancelled` for any other cause                                                                                                                                               | `run_interrupt_result` "Stopped by the provider"                                                                                     | `makeInterruptResultTurnItem`'s default                        |
+| `turn.settled` `failed`                                                                                                                                                                      | `error` item with eve's code and message ("Provider error")                                                                          |                                                                |
+| `session.ended` `failed`                                                                                                                                                                     | an `error` item at the end of the thread                                                                                             |                                                                |
+| `child.opened`                                                                                                                                                                               | the subagent item's `childThreadId`                                                                                                  |                                                                |
+| `model.started`                                                                                                                                                                              | that turn's model name                                                                                                               |                                                                |
+| each fact's `scope.turnId`                                                                                                                                                                   | which turn the fact belongs to                                                                                                       |                                                                |
+| `session.started`, `delivery.settled`, `model.requested`/`settled`, `response.*`, `task.*`, `child.sent`, `usage.recorded`, `call.input`, `call.progress`, heartbeats, and any type eve adds | read but not drawn (see gaps)                                                                                                        |                                                                |
 
 ## Gaps
 
@@ -72,25 +83,38 @@ Message part types (`text`, `reasoning`, `tool`) all come from the stream facts 
 2. **The subagent's own conversation cannot be opened.** It is translated into its own thread and
    the subagent row points at it, but the read-only timeline ignores "open thread". Smallest fix:
    when wiring, pass an open handler that shows the child thread, as `LinkedThreadPane` does.
-3. **Tool names are raw.** Tools without an eve label show as "Save_file", "List_files". eve's
-   labels ("Run echo hello-fixture") are kept as titles, but T3's command rows show the command.
-   Smallest fix: have eve label every tool, or add eve's tools to T3's tool presentation names.
-4. **Saved files show as JSON, not as a file card.** `save_file` returns a file id and URL; T3 could
-   show it as an attachment on the reply, but the page needs a URL it is allowed to open. Fix later
-   with the cloud's file links.
-5. **Live tool progress is not shown.** Streamed tool input (`call.input`) and early output
+3. **Saved files show as JSON, not as a file card.** `save_file` returns a file id and URL; T3 could
+   show it as an attachment on the reply, but the page needs a URL it is allowed to open. The same
+   holds for files the person attaches (`file` parts of a message) and eve's `file` and `result`
+   reply parts, which are not drawn. Fix with the cloud's file links.
+4. **Large values show only their preview.** eve sends a long reply or a big tool input or output
+   by reference (`valueRef`, `inputRef`, `outputRef`). The translation shows eve's short preview.
+   Smallest fix: resolve the reference through eve's client before translating.
+5. **Imported history is not drawn.** A delivery can carry earlier conversation eve did not run
+   (`delivery.consumed.history`). This matters for the transcript-copy plan. Smallest fix: draw its
+   user and assistant text as messages and its tool parts as tool rows.
+6. **Context changes are not drawn.** Compaction (`context.*`) shows nothing, and after a clear
+   (`turn.started` with `follows: null` on a later turn) the earlier turns still draw as if the
+   agent remembered them. Smallest fix: T3's `compaction` item and the run's `freshContext` flag.
+7. **Calls inside calls draw flat.** A call owned by another call (`owner.callId`) is drawn at the
+   top level. Smallest fix: set T3's `parentItemId` to the owning call's row.
+8. **Sign-in and budget prompts are not drawn.** Interactions of kind `sign-in` and `budget` are
+   read and skipped. T3's sign-in notice and link cards are the patterns to try once real samples
+   are recorded.
+9. **Live tool progress is not shown.** Streamed tool input (`call.input`) and early output
    (`call.progress`) are skipped, so a running tool appears at `call.requested`. Smallest fix: open
-   the tool item at its first `call.input` and update output from `call.progress`.
-6. **Cost and tokens** (`usage.recorded`) are not shown. T3 shows usage outside the timeline.
-7. **Who sent a message** (`principal`) is dropped; every message reads as "You". This matters for
-   multi-user. T3's guest messages (`linkedSender`, guest names) are the pattern to follow.
-8. **Single line breaks join.** The haiku's three lines show as one line, because T3's Markdown
-   treats one line break as a space, for every provider.
-9. **No eve icon.** The subagent avatar shows "EV" initials. Fix when the UI is wired.
-10. **Not recorded yet:** `edit_file`, `web_fetch`, `web_search`, `glob`, `grep`, `propose_plan`, and
-    the `file`/`interaction` message parts (sign-in, budget prompt, free-standing question). They
-    draw as generic tools or not at all until recorded. `propose_plan` would map to T3's
-    `proposed_plan`, and sign-in to T3's sign-in notice, once real samples exist.
+   the tool row at its first `call.input` and update output from `call.progress`.
+10. **Cost and tokens** (`usage.recorded`) are not shown. T3 shows usage outside the timeline.
+11. **Who sent a message** (`principal`) is dropped; every person's message reads as "You". This
+    matters for multi-user. T3's guest messages (`linkedSender`, guest names) are the pattern.
+12. **Single line breaks join.** The haiku's three lines show as one line, because T3's Markdown
+    treats one line break as a space in every reply, for every provider.
+13. **No eve icon.** The subagent avatar shows "EV" initials. Fix when the UI is wired.
+14. **Not recorded yet:** `edit_file`, `web_fetch`, `web_search`, `glob`, `grep`, `propose_plan`, a
+    stop while a tool runs or an approval waits, a session failure, sign-in, budget, and a
+    free-standing question. Unknown tools draw as generic tool rows and the other endings follow
+    eve's declared shapes, but none of them has a real sample yet. `propose_plan` would map to
+    T3's `proposed_plan` once recorded.
 
 ### The screens expect it, eve does not provide it
 
@@ -98,9 +122,9 @@ Message part types (`text`, `reasoning`, `tool`) all come from the stream facts 
    Decide this with the sidebar plan below.
 2. **A title.** eve sessions have none; the translation takes it as input (the cloud's chat title).
 3. **A question header and option descriptions.** T3 requires both. The translation falls back as
-   OpenCode's adapter does ("Question 1", and the label as the description). The header only shows
-   on the live answering panel, and in English only.
-4. **A provider and model T3 knows.** The thread uses a provider instance named `eve` and the model
+   OpenCode's adapter does ("Question 1", and the label when an option has no description). The
+   header only shows on the live answering panel, and in English only.
+4. **A provider and model T3 knows.** Runs use a provider instance named `eve` and each turn's model
    from `model.started`. No such instance exists in T3's settings, so model pickers find nothing.
 5. **Checkpoints, diffs, branches.** eve works in a cloud sandbox, so revert and diff controls have
    nothing to show. They are already off in the read-only timeline.
@@ -129,8 +153,10 @@ Message part types (`text`, `reasoning`, `tool`) all come from the stream facts 
 
 The recorder lives with the fixtures outside this repo (`eve-fixtures/scripts/`, see its README).
 Re-record, copy the `*.wire.json` files and the `final` part of each `*.client.json` into
-`fixtures/`, and run the two test files. A failing "every fact is known" test names the new or
-changed eve facts to map.
+`fixtures/`, and run the two test files. A failing "every fact is known" test names the new eve
+facts to map; a failing decode names a field eve changed.
 
 The browser test is one file with one case per conversation. T3 keeps browser tests rare because
-they are slow; this one stays because it is the proof that the real screens can draw eve.
+they are slow; this one stays because it is the proof that the real screens can draw eve. It reads
+eve's own words, and T3's wording only through T3's own label function, so a copy change upstream
+does not break it.
