@@ -24,6 +24,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 import { withCommandMetrics } from "../observability/Metrics.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -191,6 +192,8 @@ export class ProjectService extends Context.Service<
     readonly listShells: (options?: {
       readonly projectIds?: ReadonlyArray<ProjectId>;
     }) => Effect.Effect<ReadonlyArray<OrchestrationProjectShell>, ProjectOperationError>;
+    /** Monotonic counter bumped whenever projects or their workspace/tracked folders change. */
+    readonly topologyRevision: Effect.Effect<number>;
   }
 >()("t3/project/ProjectService") {}
 
@@ -218,6 +221,7 @@ export const make = Effect.gen(function* () {
   const scope = yield* Effect.scope;
   const projectLocks = yield* KeyedLock.make<ProjectId>();
   const workspaceLocks = yield* KeyedLock.make<string>();
+  let topologyRevision = 0;
 
   const toProject = (
     row: ProjectStore.ProjectRow,
@@ -245,6 +249,8 @@ export const make = Effect.gen(function* () {
   // with the disk when a project is read, at most this often. Server work reads the disk itself.
   const folderSyncDue = new Map<ProjectId, number>();
   const scanningRoots = new Set<string>();
+  // Listing forks one sync per project: unbounded, a large catalog starves every other request.
+  const folderScans = yield* Semaphore.make(1);
   const syncFolders = Effect.fn("ProjectService.syncFolders")(function* (
     row: ProjectStore.ProjectRow,
   ) {
@@ -257,6 +263,7 @@ export const make = Effect.gen(function* () {
     const discovered = yield* discoverFolders(row.workspaceRoot).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
+      folderScans.withPermits(1),
       Effect.ensuring(Effect.sync(() => scanningRoots.delete(row.workspaceRoot))),
     );
     if (sameProjectFolders(mergeProjectFolders(discovered, row.trackedFolders), row.trackedFolders))
@@ -410,9 +417,9 @@ export const make = Effect.gen(function* () {
     refine?: (
       current: ProjectStore.ProjectRow | undefined,
     ) => Effect.Effect<ProjectCommand | null, ProjectServiceError>,
-    // Runs under the same lock only when this call commits, so retries skip it and writes keep
-    // the commit order.
-    onCommitted?: Effect.Effect<void, ProjectOperationError>,
+    // Runs under the same lock just before the command first commits; a failure commits nothing,
+    // so a retry runs it again, while a retry of a committed command skips it.
+    beforeCommit?: Effect.Effect<void, ProjectOperationError>,
   ) {
     const { projectId } = initial;
     const dispatchError = (cause: unknown) =>
@@ -446,15 +453,29 @@ export const make = Effect.gen(function* () {
         now,
       });
       if (Result.isSuccess(planned)) {
-        const { receipt, committed } = yield* eventSink.commitProjectCommand({
-          commandId: command.commandId,
-          projectId,
-          commandType: command.type,
-          acceptedAt: now,
-          event: planned.success,
-        });
-        if (committed && onCommitted !== undefined) yield* onCommitted;
-        return { receipt };
+        const { receipt, committed } = yield* Effect.uninterruptible(
+          Effect.gen(function* () {
+            const committedCommand = yield* eventSink.commitProjectCommand({
+              commandId: command.commandId,
+              projectId,
+              commandType: command.type,
+              acceptedAt: now,
+              event: planned.success,
+              ...(beforeCommit === undefined ? {} : { beforeCommit }),
+            });
+            if (
+              committedCommand.committed &&
+              (planned.success.type === "project.created" ||
+                planned.success.type === "project.deleted" ||
+                planned.success.payload.workspaceRoot !== undefined ||
+                planned.success.payload.trackedFolders !== undefined)
+            ) {
+              topologyRevision += 1;
+            }
+            return committedCommand;
+          }),
+        );
+        return { receipt, committed };
       }
       const receipt = yield* eventSink.commitRejectedProjectCommand({
         commandId: command.commandId,
@@ -463,7 +484,7 @@ export const make = Effect.gen(function* () {
         rejectedAt: now,
         error: encodeProjectCommandRejection(planned.failure),
       });
-      return { receipt };
+      return { receipt, committed: false };
     });
     const outcome = yield* projectLocks
       .withLock(
@@ -476,7 +497,7 @@ export const make = Effect.gen(function* () {
             ),
       )
       .pipe(Effect.mapError(dispatchError));
-    if (outcome === null) return;
+    if (outcome === null) return false;
     if ("refused" in outcome) return yield* Effect.failCause(outcome.refused);
     const { receipt } = outcome;
     if (receipt.projectId !== projectId || receipt.commandType !== initial.type) {
@@ -485,7 +506,7 @@ export const make = Effect.gen(function* () {
       );
     }
     // Retries re-plan against their own effects; the first receipt determines the outcome.
-    if (receipt.status === "accepted") return;
+    if (receipt.status === "accepted") return outcome.committed;
     const rejection = Option.getOrUndefined(decodeProjectCommandRejection(receipt.error));
     switch (rejection?._tag) {
       case "ProjectWorkspaceConflictError":
@@ -626,8 +647,7 @@ export const make = Effect.gen(function* () {
         workspaceRoot,
         input.trackedFolders ?? [],
       );
-      let newlyCommitted = false;
-      yield* commit(
+      const newlyCommitted = yield* commit(
         {
           type: "project.create",
           commandId: input.commandId,
@@ -641,27 +661,18 @@ export const make = Effect.gen(function* () {
           trackedFolders,
         },
         undefined,
-        Effect.sync(() => {
-          newlyCommitted = true;
-        }).pipe(
-          Effect.andThen(
-            saveProjectSettings(input.projectId, {
-              scripts: input.scripts,
-              defaultModelSelection: input.defaultModelSelection,
-            }),
-          ),
-        ),
-      ).pipe(
-        Effect.ensuring(
-          Effect.suspend(() =>
-            newlyCommitted &&
-            input.initializeGit !== false &&
-            !trackedFolders.some((folder) => folder.discovered === true)
-              ? ensureQuietGitRepository(workspaceRoot).pipe(Effect.asVoid)
-              : Effect.void,
-          ),
-        ),
+        saveProjectSettings(input.projectId, {
+          scripts: input.scripts,
+          defaultModelSelection: input.defaultModelSelection,
+        }),
       );
+      if (
+        newlyCommitted &&
+        input.initializeGit !== false &&
+        !trackedFolders.some((folder) => folder.discovered === true)
+      ) {
+        yield* ensureQuietGitRepository(workspaceRoot).pipe(Effect.asVoid);
+      }
       yield* projectEnrichment.invalidate([workspaceRoot]);
       return yield* readCommitted(input.projectId);
     },
@@ -991,6 +1002,7 @@ export const make = Effect.gen(function* () {
     listPage,
     getShell,
     listShells,
+    topologyRevision: Effect.sync(() => topologyRevision),
   });
 });
 

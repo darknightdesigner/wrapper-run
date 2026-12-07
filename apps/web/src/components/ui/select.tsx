@@ -6,6 +6,7 @@ import {
   SelectGroupLabel as SelectGroupLabelPrimitive,
   SelectItem as SelectItemPrimitive,
   SelectList as SelectListPrimitive,
+  SelectSeparator as SelectSeparatorPrimitive,
   SelectTrigger as SelectTriggerPrimitive,
   SelectValue as SelectValuePrimitive,
   type ListData,
@@ -430,6 +431,20 @@ function SelectGroupLabel({
   );
 }
 
+function SelectSeparator({
+  className,
+  render,
+  ...props
+}: UiSdkProps<typeof SelectSeparatorPrimitive>) {
+  return (
+    <SelectSeparatorPrimitive
+      className={cn("mx-2 my-1 h-px bg-border", className)}
+      render={withDataSlot("select-separator", render)}
+      {...definedProps(props)}
+    />
+  );
+}
+
 export {
   Select,
   SelectTrigger,
@@ -440,4 +455,5 @@ export {
   SelectItem,
   SelectGroup,
   SelectGroupLabel,
+  SelectSeparator,
 };
