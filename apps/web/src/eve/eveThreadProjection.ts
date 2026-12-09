@@ -91,7 +91,7 @@ interface CompactionState {
 interface PartState {
   readonly partId: string;
   readonly turnId: string;
-  readonly runId: string | null;
+  runId: string | null;
   kind: "text" | "reasoning";
   readonly startedAt: Utc;
   text: string;
@@ -121,7 +121,7 @@ interface CallState {
   readonly inputError: FactData<"call.requested">["inputError"];
   readonly requestedAt: Utc;
   startedAt: Utc | null;
-  settled: (FactData<"call.settled"> & { readonly at: Utc }) | null;
+  settled: (FactData<"call.settled"> & { readonly at: Utc; readonly order: number }) | null;
   question: InteractionState | null;
   childSessionId: string | null;
 }
@@ -200,6 +200,7 @@ function readSession(
   let firstAt: Utc | null = null;
   let lastAt: Utc | null = null;
   let currentTurnId: string | null = null;
+  let settledOrder = 0;
 
   const turnOf = (scope: FactScope) => turns.get(scope?.turnId ?? currentTurnId ?? "");
 
@@ -393,6 +394,7 @@ function readSession(
         const { kind } = fact.data;
         const part = openPart(fact.data.partId, kind, fact.data.runId, turnOf(fact.scope), at);
         if (part === undefined) return;
+        if (part.runId === null && fact.data.runId !== undefined) part.runId = fact.data.runId;
         // The record that announced the part's kind can be missing; the finished part says it.
         if (kind === "text" || kind === "reasoning") part.kind = kind;
         else part.dropped = true;
@@ -433,7 +435,10 @@ function readSession(
       }
       case "call.settled": {
         const call = calls.get(fact.data.callId);
-        if (call !== undefined) call.settled = { ...fact.data, at };
+        if (call !== undefined) {
+          settledOrder += 1;
+          call.settled = { ...fact.data, at, order: settledOrder };
+        }
         return;
       }
       case "interaction.opened": {
@@ -502,6 +507,12 @@ function stringField(input: unknown, key: string): string | undefined {
   if (typeof input !== "object" || input === null) return undefined;
   const value = (input as Record<string, unknown>)[key];
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+
+function rawStringField(input: unknown, key: string): string | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  const value = (input as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : undefined;
 }
 
 function stableJson(value: unknown): string {
@@ -759,7 +770,7 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
           }),
         };
       case "file_change": {
-        const content = stringField(call.input, "content");
+        const content = rawStringField(call.input, "content");
         return {
           ...common,
           type: "file_change",
@@ -838,22 +849,33 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
   };
 
   // As Claude's adapter does for TaskCreate, TaskUpdate and TaskList: each call keeps its own row,
-  // and one task list per turn shows the latest list, placed where the first change landed.
+  // and one task list per turn shows the latest settled list, placed where the first change landed.
   const taskListByTurn = new Map<
     string,
-    { readonly firstCallId: string; steps: ReadonlyArray<OrchestrationV2PlanStep>; at: Utc }
+    {
+      readonly firstCallId: string;
+      steps: ReadonlyArray<OrchestrationV2PlanStep>;
+      at: Utc;
+      order: number;
+    }
   >();
   for (const slot of slots) {
     if (slot.kind !== "call" || hiddenCall(slot.call)) continue;
     const steps = taskSteps(slot.call, outputOf(slot.call));
-    const at = slot.call.settled?.at;
-    if (steps === null || at === undefined) continue;
+    const settled = slot.call.settled;
+    if (steps === null || settled === null) continue;
     const existing = taskListByTurn.get(slot.call.turnId);
     if (existing === undefined) {
-      taskListByTurn.set(slot.call.turnId, { firstCallId: slot.call.callId, steps, at });
-    } else {
+      taskListByTurn.set(slot.call.turnId, {
+        firstCallId: slot.call.callId,
+        steps,
+        at: settled.at,
+        order: settled.order,
+      });
+    } else if (settled.order > existing.order) {
       existing.steps = steps;
-      existing.at = at;
+      existing.at = settled.at;
+      existing.order = settled.order;
     }
   }
 
@@ -935,7 +957,7 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
               }),
             });
           } else if (part.name === "write_file") {
-            const content = stringField(input, "content");
+            const content = rawStringField(input, "content");
             result.push({
               ...common,
               type: "file_change",
@@ -1253,16 +1275,38 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
   };
 }
 
+const CREDENTIAL_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/giu, "$1 <redacted>"],
+  [/([a-z][a-z0-9+.-]*:\/\/)([^/\s:@]+):([^/\s@]+)@/giu, "$1$2:<redacted>@"],
+  [
+    /([?&](?:token|access_token|api_key|apikey|key|secret|password|auth|wsTicket|dpop)=)[^&\s#]+/giu,
+    "$1<redacted>",
+  ],
+  [
+    /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,})\b/gu,
+    "<redacted>",
+  ],
+];
+
+function redactErrorCredentials(text: string): string {
+  let result = text;
+  for (const [pattern, replacement] of CREDENTIAL_PATTERNS) {
+    result = result.replace(pattern, replacement);
+  }
+  return result;
+}
+
 function errorItem(
   common: Omit<Extract<OrchestrationV2TurnItem, { type: "error" }>, "type" | "failure">,
   error: { readonly code: string; readonly message: string },
 ): OrchestrationV2TurnItem {
+  const message = redactErrorCredentials(error.message).trim();
   return {
     ...common,
     type: "error",
     failure: {
       class: "provider_error",
-      message: (error.message.trim() || error.code).slice(0, 4_096),
+      message: (message || error.code).slice(0, 4_096),
       code: error.code.slice(0, 128),
       retryable: null,
     },

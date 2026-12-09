@@ -90,7 +90,9 @@ const EveFact = ForwardCompatibleUnion(
         parts: Schema.Array(
           Schema.Union([
             Schema.Struct({ kind: Schema.Literal("text"), text: Schema.String }),
-            Schema.Struct({ kind: Schema.String }),
+            Schema.Struct({
+              kind: Schema.String.check(Schema.makeFilter((kind) => kind !== "text")),
+            }),
           ]),
         ),
         history: Schema.optional(Schema.Array(ImportedMessage)),

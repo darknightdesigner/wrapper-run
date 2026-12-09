@@ -33,9 +33,11 @@ describe("eveThreadProjection", () => {
   it.each(EVE_SCENARIOS)(
     "%s: every fact is known and the thread is one T3 accepts on the wire",
     (scenario) => {
-      const { lines, projection } = eveFixture(scenario);
+      const { childLines, children, lines, projection } = eveFixture(scenario);
       expect(unknownEveTypes(lines)).toEqual([]);
       expect(() => encodeProjection(projection)).not.toThrow();
+      for (const childStream of childLines) expect(unknownEveTypes(childStream)).toEqual([]);
+      for (const child of children) expect(() => encodeProjection(child)).not.toThrow();
     },
   );
 
@@ -705,5 +707,147 @@ describe("eveThreadProjection", () => {
       requestKind: "file-change",
       status: "interrupted",
     });
+  });
+
+  it("picks task list by settlement order, keeps empty write_file content, adopts completion runId, and redacts error credentials", () => {
+    const at = "2026-12-06T06:26:00.000Z";
+    const projection = eveThreadProjection({
+      sessionId: "review-fixes",
+      title: "review",
+      lines: decodeEveStreamLines([
+        {
+          at,
+          facts: [
+            { type: "turn.started", data: { turnId: "turn_0", follows: null } },
+            {
+              type: "delivery.consumed",
+              data: { deliveryId: "d0", turnId: "turn_0", parts: [{ kind: "text", text: "Go" }] },
+            },
+          ],
+        },
+        {
+          progress: {
+            type: "content.delta",
+            data: { partId: "p_abandoned", kind: "text", delta: "Stale " },
+          },
+        },
+        {
+          at,
+          facts: [
+            {
+              type: "content.completed",
+              data: {
+                partId: "p_abandoned",
+                runId: "run_abandoned",
+                kind: "text",
+                phase: "reply",
+                value: "Stale text",
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "model.settled",
+              data: { runId: "run_abandoned", outcome: "abandoned" },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "call.requested",
+              data: {
+                callId: "c_task_1",
+                owner: { runId: "run_ok" },
+                capability: { kind: "tool", name: "add_task" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "call.requested",
+              data: {
+                callId: "c_task_2",
+                owner: { runId: "run_ok" },
+                capability: { kind: "tool", name: "add_task" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "call.settled",
+              data: {
+                callId: "c_task_2",
+                outcome: "completed",
+                output: { tasks: [{ id: "2", subject: "Second", status: "pending" }] },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "call.settled",
+              data: {
+                callId: "c_task_1",
+                outcome: "completed",
+                output: {
+                  tasks: [
+                    { id: "1", subject: "First", status: "pending" },
+                    { id: "2", subject: "Second", status: "pending" },
+                  ],
+                },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "call.requested",
+              data: {
+                callId: "c_clear_file",
+                owner: { runId: "run_ok" },
+                capability: { kind: "tool", name: "write_file" },
+                input: { filePath: "empty.txt", content: "" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "call.settled",
+              data: { callId: "c_clear_file", outcome: "completed" },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "turn.settled",
+              data: {
+                turnId: "turn_0",
+                outcome: "failed",
+                error: {
+                  code: "AUTH_ERR",
+                  message:
+                    "Failed with Bearer secret_token_12345 and sk-abcdefghijklmnop at https://user:pass@example.com?api_key=xyz",
+                },
+              },
+            },
+          ],
+        },
+      ]),
+    });
+
+    expect(() => encodeProjection(projection)).not.toThrow();
+    expect(projection.turnItems.filter((item) => item.type === "assistant_message")).toEqual([]);
+    const todo = projection.turnItems.find((item) => item.type === "todo_list");
+    expect(todo?.type === "todo_list" && todo.steps.map((step) => step.text)).toEqual([
+      "First",
+      "Second",
+    ]);
+    const fileChange = projection.turnItems.find((item) => item.type === "file_change");
+    expect(fileChange?.type === "file_change" && fileChange.newStr).toBe("");
+    const err = projection.turnItems.find((item) => item.type === "error");
+    expect(err?.type === "error" && err.failure.message).toBe(
+      "Failed with Bearer <redacted> and <redacted> at https://user:<redacted>@example.com?api_key=<redacted>",
+    );
+    expect(() =>
+      decodeEveStreamLines([
+        {
+          at,
+          facts: [
+            {
+              type: "delivery.consumed",
+              data: { deliveryId: "d1", turnId: "turn_0", parts: [{ kind: "text" }] },
+            },
+          ],
+        },
+      ]),
+    ).toThrow();
   });
 });
