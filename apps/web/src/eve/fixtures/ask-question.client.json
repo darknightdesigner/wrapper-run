@@ -1,0 +1,31 @@
+{
+  "final": {
+    "session": {
+      "sessionId": "session_01M950JEXT537FG4E1TNKD98G0"
+    },
+    "messages": [
+      {
+        "parts": [
+          {
+            "type": "text",
+            "text": "Before you write anything, use ask_question to ask me whether I want a haiku about cats or about dogs, with those two options. Then write the haiku."
+          }
+        ]
+      },
+      {
+        "parts": [
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_1",
+            "kind": "tool",
+            "state": "completed"
+          },
+          {
+            "type": "text",
+            "text": "Silent paws at dusk,\na warm purr against my knee.\nMoonlight in her eyes."
+          }
+        ]
+      }
+    ]
+  }
+}

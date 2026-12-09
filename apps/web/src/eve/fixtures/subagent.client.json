@@ -1,0 +1,37 @@
+{
+  "final": {
+    "session": {
+      "sessionId": "session_01M950NEHGJ5BCPTMHQM3QD9GN"
+    },
+    "messages": [
+      {
+        "parts": [
+          {
+            "type": "text",
+            "text": "Use the agent tool to run one subagent that works out 17 * 23 without tools. Then reply with the result in one line."
+          }
+        ]
+      },
+      {
+        "parts": [
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_1",
+            "kind": "agent",
+            "state": "completed"
+          },
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_2",
+            "kind": "control",
+            "state": "completed"
+          },
+          {
+            "type": "text",
+            "text": "17 × 23 = 391."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,426 @@
+{
+  "lines": [
+    {
+      "at": "2026-12-06T06:27:08.176Z",
+      "facts": [
+        {
+          "data": {
+            "deliveryId": "21ea583d-ee95-4ab1-b7e9-88bf547a81aa",
+            "principal": {
+              "id": "local-dev",
+              "type": "local-dev"
+            },
+            "source": {
+              "channel": "channel:eve"
+            }
+          },
+          "type": "delivery.admitted"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:08.178Z",
+      "facts": [
+        {
+          "data": {
+            "cause": {
+              "deliveryId": "21ea583d-ee95-4ab1-b7e9-88bf547a81aa"
+            },
+            "follows": null,
+            "trace": {
+              "decision": {
+                "action": "record",
+                "recordInputs": true,
+                "recordOutputs": true
+              },
+              "spanId": "9cd7627d4ac4a10a",
+              "traceFlags": 1,
+              "traceId": "b886a961f9eb447e82dc02c97df6181f"
+            },
+            "turnId": "turn_0"
+          },
+          "type": "turn.started",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "deliveryId": "21ea583d-ee95-4ab1-b7e9-88bf547a81aa",
+            "parts": [
+              {
+                "kind": "text",
+                "text": "Think carefully before answering: how many positive integers below 100 are divisible by 3 or 7? Answer with the number and one line of justification. No tools."
+              }
+            ],
+            "turnId": "turn_0"
+          },
+          "type": "delivery.consumed",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:08.185Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-4.6",
+            "runId": "run_0"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "Divis",
+          "kind": "reasoning",
+          "partId": "run_0.0"
+        },
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "ible by 3:",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " floor",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "(99",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "/3) = 33",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "\nDivisible by 7: floor(",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "99/7) = 14",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "\nDivisible by both",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " (",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "21",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "): floor(99/21) =",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " 4\n\nBy",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " inclusion-exclusion:",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " 33 + 14 -",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " 4 = 43",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "",
+          "partId": "run_0.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "at": "2026-12-06T06:27:10.087Z",
+      "facts": [
+        {
+          "data": {
+            "kind": "reasoning",
+            "partId": "run_0.0",
+            "phase": "narration",
+            "runId": "run_0",
+            "value": "Divisible by 3: floor(99/3) = 33\nDivisible by 7: floor(99/7) = 14\nDivisible by both (21): floor(99/21) = 4\n\nBy inclusion-exclusion: 33 + 14 - 4 = 43"
+          },
+          "type": "content.completed",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "**",
+          "kind": "text",
+          "partId": "run_0.1"
+        },
+        "scope": {
+          "runId": "run_0",
+          "turnId": "turn_0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "43",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "**\n\nBy",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " inclusion-exclusion:",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " ",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "⌊99/3",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "⌋ + ⌊99",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "/7⌋ −",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " ⌊99/21",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "⌋ = 33 +",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " 14 − 4 =",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " 43",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": ".",
+          "partId": "run_0.1"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "at": "2026-12-06T06:27:10.818Z",
+      "facts": [
+        {
+          "data": {
+            "kind": "text",
+            "partId": "run_0.1",
+            "phase": "reply",
+            "runId": "run_0",
+            "value": "**43**\n\nBy inclusion-exclusion: ⌊99/3⌋ + ⌊99/7⌋ − ⌊99/21⌋ = 33 + 14 − 4 = 43."
+          },
+          "type": "content.completed",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:10.820Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "stop",
+            "generationId": "gen_fixture_1",
+            "outcome": "completed",
+            "runId": "run_0"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:10.823Z",
+      "facts": [
+        {
+          "data": {
+            "outcome": "completed",
+            "reply": ["run_0.1"],
+            "turnId": "turn_0"
+          },
+          "type": "turn.settled",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    }
+  ]
+}

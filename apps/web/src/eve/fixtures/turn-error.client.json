@@ -1,0 +1,17 @@
+{
+  "final": {
+    "session": {
+      "sessionId": "session_01M950P6KEWZW244VD57FG43JV"
+    },
+    "messages": [
+      {
+        "parts": [
+          {
+            "type": "text",
+            "text": "Say hi."
+          }
+        ]
+      }
+    ]
+  }
+}

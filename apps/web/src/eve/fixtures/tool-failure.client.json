@@ -1,0 +1,37 @@
+{
+  "final": {
+    "session": {
+      "sessionId": "session_01M950HZA9WZB9AJFDF0XBZ7AK"
+    },
+    "messages": [
+      {
+        "parts": [
+          {
+            "type": "text",
+            "text": "Do these in order, one call each: use read_file on /no-such-file-fixture.txt, then call list_tasks once. Don't retry either. Then reply in one line saying what happened."
+          }
+        ]
+      },
+      {
+        "parts": [
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_1",
+            "kind": "tool",
+            "state": "failed"
+          },
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_2",
+            "kind": "tool",
+            "state": "failed"
+          },
+          {
+            "type": "text",
+            "text": "Both calls failed. `read_file` couldn't find `/no-such-file-fixture.txt`, and `list_tasks` returned \"Task service is unavailable (fixture)\". I didn't retry either one."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "final": {
+    "session": {
+      "sessionId": "session_01M950G6MCF8S6KCPGFMTN4K8S"
+    },
+    "messages": [
+      {
+        "parts": [
+          {
+            "type": "text",
+            "text": "Use the bash tool twice, one call each, then reply in one line: first run `echo hello-fixture`, then run `ls /no-such-dir-fixture` (it will fail; that's expected)."
+          }
+        ]
+      },
+      {
+        "parts": [
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_1",
+            "kind": "tool",
+            "state": "completed"
+          },
+          {
+            "type": "tool",
+            "callId": "toolu_fixture_2",
+            "kind": "tool",
+            "state": "completed"
+          },
+          {
+            "type": "text",
+            "text": "I ran both commands: `echo hello-fixture` printed `hello-fixture`, and `ls /no-such-dir-fixture` failed with exit code 2 (\"No such file or directory\"), as you expected."
+          }
+        ]
+      }
+    ]
+  }
+}

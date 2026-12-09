@@ -1,0 +1,25 @@
+{
+  "final": {
+    "session": {
+      "sessionId": "session_01M950MGC7YRJGT2NN6V8MXF7J"
+    },
+    "messages": [
+      {
+        "parts": [
+          {
+            "type": "text",
+            "text": "Write a 400-word story about a lighthouse keeper. No tools."
+          }
+        ]
+      },
+      {
+        "parts": [
+          {
+            "type": "text",
+            "text": "**The Last Light of Marrow Point**\n\nEdda Voss had tended the lighthouse at Marrow Point for th"
+          }
+        ]
+      }
+    ]
+  }
+}

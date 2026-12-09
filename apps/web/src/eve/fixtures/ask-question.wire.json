@@ -1,0 +1,405 @@
+{
+  "lines": [
+    {
+      "at": "2026-12-06T06:27:28.830Z",
+      "facts": [
+        {
+          "data": {
+            "deliveryId": "c2eff48f-58d8-491f-9098-6d9f93a8c0bb",
+            "principal": {
+              "id": "local-dev",
+              "type": "local-dev"
+            },
+            "source": {
+              "channel": "channel:eve"
+            }
+          },
+          "type": "delivery.admitted"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:28.831Z",
+      "facts": [
+        {
+          "data": {
+            "cause": {
+              "deliveryId": "c2eff48f-58d8-491f-9098-6d9f93a8c0bb"
+            },
+            "follows": null,
+            "trace": {
+              "decision": {
+                "action": "record",
+                "recordInputs": true,
+                "recordOutputs": true
+              },
+              "spanId": "30124741e5b1a33b",
+              "traceFlags": 1,
+              "traceId": "13bf4950c3dfaeb6ec3eb43646e092b6"
+            },
+            "turnId": "turn_0"
+          },
+          "type": "turn.started",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        },
+        {
+          "data": {
+            "deliveryId": "c2eff48f-58d8-491f-9098-6d9f93a8c0bb",
+            "parts": [
+              {
+                "kind": "text",
+                "text": "Before you write anything, use ask_question to ask me whether I want a haiku about cats or about dogs, with those two options. Then write the haiku."
+              }
+            ],
+            "turnId": "turn_0"
+          },
+          "type": "delivery.consumed",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:28.836Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-5.5",
+            "runId": "run_0"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:30.194Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_1",
+            "capability": {
+              "kind": "tool",
+              "name": "ask_question"
+            },
+            "input": {
+              "question": "Do you want a haiku about cats or about dogs?",
+              "options": [
+                {
+                  "label": "Cats",
+                  "description": ""
+                },
+                {
+                  "label": "Dogs",
+                  "description": ""
+                }
+              ]
+            },
+            "owner": {
+              "runId": "run_0"
+            }
+          },
+          "type": "call.requested",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:30.212Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "tool-calls",
+            "generationId": "gen_fixture_1",
+            "outcome": "completed",
+            "runId": "run_0"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_0",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:30.223Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_1"
+          },
+          "type": "call.started",
+          "scope": {
+            "turnId": "turn_0",
+            "runId": "run_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:30.225Z",
+      "facts": [
+        {
+          "data": {
+            "interactionId": "wrun_in_process_01M950JG9CK5ZVKRJE8BVHXRSC-ask-1",
+            "origin": {
+              "call": {
+                "callId": "toolu_fixture_1",
+                "input": {
+                  "question": "Do you want a haiku about cats or about dogs?",
+                  "options": [
+                    {
+                      "label": "Cats",
+                      "description": ""
+                    },
+                    {
+                      "label": "Dogs",
+                      "description": ""
+                    }
+                  ]
+                },
+                "name": "ask_question"
+              },
+              "interactionId": "wrun_in_process_01M950JG9CK5ZVKRJE8BVHXRSC-ask-1",
+              "sessionId": "wrun_in_process_01M950JG9CK5ZVKRJE8BVHXRSC"
+            },
+            "request": {
+              "kind": "question",
+              "prompt": "Do you want a haiku about cats or about dogs?",
+              "allowFreeform": true,
+              "display": "select",
+              "options": [
+                {
+                  "id": "Cats",
+                  "label": "Cats"
+                },
+                {
+                  "id": "Dogs",
+                  "label": "Dogs"
+                }
+              ]
+            },
+            "subject": {
+              "callId": "toolu_fixture_1"
+            }
+          },
+          "type": "interaction.opened",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:30.227Z",
+      "facts": [
+        {
+          "data": {
+            "awaiting": [
+              {
+                "interactionId": "wrun_in_process_01M950JG9CK5ZVKRJE8BVHXRSC-ask-1"
+              }
+            ],
+            "turnId": "turn_0"
+          },
+          "type": "turn.paused",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:30.232Z",
+      "facts": [
+        {
+          "data": {
+            "deliveryId": "25dcfa86-f54f-4b51-a6f4-0e15aaa89884",
+            "principal": {
+              "id": "local-dev",
+              "type": "local-dev"
+            },
+            "source": {
+              "channel": "channel:eve"
+            }
+          },
+          "type": "delivery.admitted"
+        },
+        {
+          "data": {
+            "deliveryId": "25dcfa86-f54f-4b51-a6f4-0e15aaa89884",
+            "parts": [],
+            "turnId": "turn_0"
+          },
+          "type": "delivery.consumed",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:30.234Z",
+      "facts": [
+        {
+          "data": {
+            "cause": {
+              "responseId": "response_25dcfa86-f54f-4b51-a6f4-0e15aaa89884_forwarded_0"
+            },
+            "interactionId": "wrun_in_process_01M950JG9CK5ZVKRJE8BVHXRSC-ask-1",
+            "outcome": "accepted",
+            "response": {
+              "optionId": "Cats"
+            }
+          },
+          "type": "interaction.settled",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:30.240Z",
+      "facts": [
+        {
+          "data": {
+            "callId": "toolu_fixture_1",
+            "outcome": "completed",
+            "output": {
+              "answer": "Cats",
+              "status": "answered"
+            }
+          },
+          "type": "call.settled",
+          "scope": {
+            "turnId": "turn_0",
+            "runId": "run_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:30.247Z",
+      "facts": [
+        {
+          "data": {
+            "attempt": 0,
+            "modelId": "anthropic/claude-sonnet-5.5",
+            "runId": "run_1"
+          },
+          "type": "model.started",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "Sil",
+          "kind": "text",
+          "partId": "run_1.0"
+        },
+        "scope": {
+          "runId": "run_1",
+          "turnId": "turn_0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "ent pa",
+          "partId": "run_1.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": "ws at dusk,\na warm purr against",
+          "partId": "run_1.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "progress": {
+        "data": {
+          "delta": " my knee.\nMoonlight in her eyes.",
+          "partId": "run_1.0"
+        },
+        "type": "content.delta"
+      }
+    },
+    {
+      "at": "2026-12-06T06:27:31.417Z",
+      "facts": [
+        {
+          "data": {
+            "kind": "text",
+            "partId": "run_1.0",
+            "phase": "reply",
+            "runId": "run_1",
+            "value": "Silent paws at dusk,\na warm purr against my knee.\nMoonlight in her eyes."
+          },
+          "type": "content.completed",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:31.418Z",
+      "facts": [
+        {
+          "data": {
+            "finishReason": "stop",
+            "generationId": "gen_fixture_2",
+            "outcome": "completed",
+            "runId": "run_1"
+          },
+          "type": "model.settled",
+          "scope": {
+            "runId": "run_1",
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-06T06:27:31.420Z",
+      "facts": [
+        {
+          "data": {
+            "outcome": "completed",
+            "reply": ["run_1.0"],
+            "turnId": "turn_0"
+          },
+          "type": "turn.settled",
+          "scope": {
+            "turnId": "turn_0"
+          }
+        }
+      ]
+    }
+  ]
+}
