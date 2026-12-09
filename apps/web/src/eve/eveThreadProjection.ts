@@ -1,4 +1,7 @@
 import {
+  GUEST_MESSAGE_MAX_LENGTH,
+  GUEST_NAME_MAX_LENGTH,
+  GuestMessageId,
   MessageId,
   NodeId,
   PlanId,
@@ -34,6 +37,12 @@ interface EveSession {
   readonly sessionId: string;
   readonly title: string;
   readonly lines: ReadonlyArray<EveStreamLine>;
+  /** Pre-resolved `ValueReference.ref` payloads fetched through eve's client. */
+  readonly resolvedValues?: Readonly<Record<string, unknown>>;
+  /** The signed-in viewer's principal id; messages from other user principals carry sender attribution. */
+  readonly viewerPrincipalId?: string;
+  /** Display names keyed by principal id, used when another person sent a message. */
+  readonly principalNames?: Readonly<Record<string, string>>;
 }
 
 type Fact<Type extends string> = Extract<EveFact, { readonly type: Type }>;
@@ -41,7 +50,15 @@ type FactData<Type extends string> = Fact<Type>["data"];
 type Utc = DateTime.Utc;
 type FactScope = Fact<"call.requested">["scope"];
 type DeliverySource = NonNullable<FactData<"delivery.admitted">["source"]>;
+type DeliveryPrincipal = NonNullable<FactData<"delivery.admitted">["principal"]>;
+type ImportedMessage = NonNullable<FactData<"delivery.consumed">["history"]>[number];
+type ValueReference = NonNullable<FactData<"content.completed">["valueRef"]>;
 type EveError = NonNullable<FactData<"turn.settled">["error"]>;
+
+interface DeliveryMeta {
+  readonly source: DeliverySource;
+  readonly principal?: DeliveryPrincipal;
+}
 
 // eve's own `failure` selector falls back to these codes; its English sentences would need
 // translating, so the error row shows the code.
@@ -51,11 +68,24 @@ const SESSION_FAILED: EveError = { code: "SESSION_FAILED", message: "" };
 interface TurnState {
   readonly turnId: string;
   readonly startedAt: Utc;
+  readonly freshContext: boolean;
   status: OrchestrationV2Run["status"];
   settledAt: Utc | null;
   userMessageId: MessageId | null;
   stoppedBy: { readonly at: Utc } | null;
   error: EveError | null;
+}
+
+interface CompactionState {
+  readonly changeId: string;
+  readonly turnId: string | null;
+  readonly startedAt: Utc;
+  readonly beforeTokenCount?: number;
+  settled: {
+    readonly outcome: string;
+    readonly error?: EveError;
+    readonly at: Utc;
+  } | null;
 }
 
 interface PartState {
@@ -85,6 +115,7 @@ interface CallState {
   readonly callId: string;
   readonly turnId: string;
   readonly runId: string | null;
+  readonly parentCallId: string | null;
   readonly capability: FactData<"call.requested">["capability"];
   readonly input: unknown;
   readonly inputError: FactData<"call.requested">["inputError"];
@@ -97,6 +128,13 @@ interface CallState {
 
 type Slot =
   | {
+      readonly kind: "imported";
+      readonly deliveryId: string;
+      readonly index: number;
+      readonly message: ImportedMessage;
+      readonly at: Utc;
+    }
+  | {
       readonly kind: "user";
       readonly turnId: string;
       readonly messageId: MessageId;
@@ -104,25 +142,56 @@ type Slot =
       readonly at: Utc;
       readonly steer: boolean;
       readonly byAgent: boolean;
+      readonly principal?: DeliveryPrincipal;
     }
   | { readonly kind: "part"; readonly part: PartState }
   | { readonly kind: "call"; readonly call: CallState }
   | { readonly kind: "approval"; readonly approval: InteractionState }
   | { readonly kind: "question"; readonly question: InteractionState }
+  | { readonly kind: "compaction"; readonly compaction: CompactionState }
   | { readonly kind: "end"; readonly turn: TurnState };
 
-function partText(data: FactData<"content.completed">): string {
-  return typeof data.value === "string"
-    ? data.value
-    : (data.fallbackText ?? data.valueRef?.preview ?? "");
+function resolveRef(
+  reference: ValueReference | undefined,
+  resolvedValues: Readonly<Record<string, unknown>> | undefined,
+): unknown {
+  if (
+    reference?.ref !== undefined &&
+    resolvedValues !== undefined &&
+    Object.hasOwn(resolvedValues, reference.ref) &&
+    resolvedValues[reference.ref] !== undefined
+  ) {
+    return resolvedValues[reference.ref];
+  }
+  return reference?.preview;
 }
 
-function readSession(lines: ReadonlyArray<EveStreamLine>) {
+function partText(
+  data: FactData<"content.completed">,
+  resolvedValues: Readonly<Record<string, unknown>> | undefined,
+): string {
+  if (typeof data.value === "string") return data.value;
+  const resolved =
+    data.valueRef?.ref !== undefined &&
+    resolvedValues !== undefined &&
+    Object.hasOwn(resolvedValues, data.valueRef.ref)
+      ? resolvedValues[data.valueRef.ref]
+      : undefined;
+  if (typeof resolved === "string") return resolved;
+  if (resolved !== undefined) return stableJson(resolved);
+  return data.fallbackText ?? data.valueRef?.preview ?? "";
+}
+
+function readSession(
+  lines: ReadonlyArray<EveStreamLine>,
+  resolvedValues: Readonly<Record<string, unknown>> | undefined,
+) {
   const turns = new Map<string, TurnState>();
   const parts = new Map<string, PartState>();
   const calls = new Map<string, CallState>();
   const interactions = new Map<string, InteractionState>();
-  const deliveries = new Map<string, DeliverySource>();
+  const compactions = new Map<string, CompactionState>();
+  const deliveries = new Map<string, DeliveryMeta>();
   const slots: Array<Slot> = [];
   const models = new Map<string, string>();
   const abandonedRuns = new Set<string>();
@@ -170,12 +239,16 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
     if (isUnknownUnionMember(fact)) return;
     switch (fact.type) {
       case "delivery.admitted":
-        deliveries.set(fact.data.deliveryId, fact.data.source ?? {});
+        deliveries.set(fact.data.deliveryId, {
+          source: fact.data.source ?? {},
+          ...(fact.data.principal === undefined ? {} : { principal: fact.data.principal }),
+        });
         return;
       case "turn.started": {
         const turn: TurnState = {
           turnId: fact.data.turnId,
           startedAt: at,
+          freshContext: turns.size > 0 && fact.data.follows === null,
           status: "running",
           settledAt: null,
           userMessageId: null,
@@ -188,11 +261,23 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
       }
       case "delivery.consumed": {
         const turn = turns.get(fact.data.turnId);
+        if (fact.data.history !== undefined) {
+          for (const [index, message] of fact.data.history.entries()) {
+            slots.push({
+              kind: "imported",
+              deliveryId: fact.data.deliveryId,
+              index,
+              message,
+              at,
+            });
+          }
+        }
         const text = fact.data.parts
           .flatMap((part) => ("text" in part ? [part.text] : []))
           .join("\n");
         if (turn === undefined || text.trim() === "") return;
         const messageId = MessageId.make(fact.data.deliveryId);
+        const delivery = deliveries.get(fact.data.deliveryId);
         slots.push({
           kind: "user",
           turnId: turn.turnId,
@@ -200,7 +285,8 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
           text,
           at,
           steer: turn.userMessageId !== null,
-          byAgent: deliveries.get(fact.data.deliveryId)?.channel === "subagent",
+          byAgent: delivery?.source.channel === "subagent",
+          ...(delivery?.principal === undefined ? {} : { principal: delivery.principal }),
         });
         turn.userMessageId ??= messageId;
         return;
@@ -223,7 +309,9 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
             const cause = fact.data.cause?.deliveryId;
             turn.status = "interrupted";
             turn.stoppedBy =
-              cause !== undefined && deliveries.get(cause)?.control === "cancel" ? { at } : null;
+              cause !== undefined && deliveries.get(cause)?.source.control === "cancel"
+                ? { at }
+                : null;
             slots.push({ kind: "end", turn });
             return;
           }
@@ -266,6 +354,41 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
         }
         if (fact.data.outcome === "abandoned") abandonedRuns.add(fact.data.runId);
         return;
+      case "context.started": {
+        if (fact.data.kind !== "compaction" || compactions.has(fact.data.changeId)) return;
+        const compaction: CompactionState = {
+          changeId: fact.data.changeId,
+          turnId: fact.data.turnId ?? fact.scope?.turnId ?? currentTurnId,
+          startedAt: at,
+          ...(fact.data.trigger?.inputTokens === undefined
+            ? {}
+            : { beforeTokenCount: fact.data.trigger.inputTokens }),
+          settled: null,
+        };
+        compactions.set(compaction.changeId, compaction);
+        slots.push({ kind: "compaction", compaction });
+        return;
+      }
+      case "context.settled": {
+        if (fact.data.kind !== "compaction") return;
+        let compaction = compactions.get(fact.data.changeId);
+        if (compaction === undefined) {
+          compaction = {
+            changeId: fact.data.changeId,
+            turnId: fact.scope?.turnId ?? currentTurnId,
+            startedAt: at,
+            settled: null,
+          };
+          compactions.set(compaction.changeId, compaction);
+          slots.push({ kind: "compaction", compaction });
+        }
+        compaction.settled = {
+          outcome: fact.data.outcome,
+          ...(fact.data.error === undefined ? {} : { error: fact.data.error }),
+          at,
+        };
+        return;
+      }
       case "content.completed": {
         const { kind } = fact.data;
         const part = openPart(fact.data.partId, kind, fact.data.runId, turnOf(fact.scope), at);
@@ -273,7 +396,7 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
         // The record that announced the part's kind can be missing; the finished part says it.
         if (kind === "text" || kind === "reasoning") part.kind = kind;
         else part.dropped = true;
-        part.text = partText(fact.data);
+        part.text = partText(fact.data, resolvedValues);
         part.isReply = fact.data.phase === "reply";
         part.interrupted = fact.data.interrupted === true;
         part.completedAt = at;
@@ -286,8 +409,9 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
           callId: fact.data.callId,
           turnId: turn.turnId,
           runId: fact.data.owner.runId ?? null,
+          parentCallId: fact.data.owner.callId ?? null,
           capability: fact.data.capability,
-          input: fact.data.input ?? fact.data.inputRef?.preview ?? null,
+          input: fact.data.input ?? resolveRef(fact.data.inputRef, resolvedValues) ?? null,
           inputError: fact.data.inputError,
           requestedAt: at,
           startedAt: null,
@@ -362,7 +486,12 @@ function readSession(lines: ReadonlyArray<EveStreamLine>) {
     if (isUnknownUnionMember(progress) || progress.type !== "content.delta") continue;
     const turn = turns.get(currentTurnId ?? "");
     const { partId, kind, delta } = progress.data;
-    const part = openPart(partId, kind ?? "text", progress.scope?.runId, turn, lastAt);
+    // A continuation chunk omits `kind`; if we missed the opening chunk, ignore it rather than
+    // guessing reply text (matches eve's client).
+    const part =
+      kind === undefined
+        ? parts.get(partId)
+        : openPart(partId, kind, progress.scope?.runId, turn, lastAt);
     if (part !== undefined && part.completedAt === null) part.text += delta;
   }
 
@@ -395,7 +524,7 @@ function eveDisplayTitle(name: string): string {
 }
 
 const BashOutput = Schema.Struct({
-  exitCode: Schema.Number,
+  exitCode: Schema.Int,
   stdout: Schema.String,
   stderr: Schema.String,
 });
@@ -419,9 +548,12 @@ const TASK_STEP_STATUS = {
 } as const satisfies Record<string, OrchestrationV2PlanStep["status"]>;
 
 /** The list a task tool returned. Failed or unrun calls changed nothing, as in Claude's adapter. */
-function taskSteps(call: CallState): ReadonlyArray<OrchestrationV2PlanStep> | null {
+function taskSteps(
+  call: CallState,
+  output: unknown,
+): ReadonlyArray<OrchestrationV2PlanStep> | null {
   if (!TASK_TOOLS.has(call.capability.name) || call.settled?.outcome !== "completed") return null;
-  return Option.match(decodeTaskListOutput(call.settled.output), {
+  return Option.match(decodeTaskListOutput(output), {
     onNone: () => null,
     onSome: ({ tasks }) =>
       tasks.map((task) => ({
@@ -450,7 +582,9 @@ function eveToolProjectionKind(
 /** The approval kinds OpenCode and ACP give the same tools (`openCodePermissionRequestKind`). */
 function eveRequestKind(call: CallState | null): ProviderRequestKind {
   if (call === null) return "command";
-  if (eveToolProjectionKind(call) === "file_change") return "file-change";
+  if (eveToolProjectionKind(call) === "file_change" || call.capability.name === "save_file") {
+    return "file-change";
+  }
   return call.capability.name === "read_file" ? "file-read" : "command";
 }
 
@@ -484,14 +618,39 @@ function callStatus(
 }
 
 /** As the orchestrator settles a request: accepted completes it, every other ending cancels it. */
-function interactionStatus(interaction: InteractionState): OrchestrationV2TurnItemStatus {
-  if (interaction.settled === null) return "waiting";
+function interactionStatus(
+  interaction: InteractionState,
+  turn: TurnState | undefined,
+): OrchestrationV2TurnItemStatus {
+  if (interaction.settled === null) {
+    return turn?.settledAt != null ? "interrupted" : "waiting";
+  }
   return interaction.settled.outcome === "accepted" ? "completed" : "cancelled";
+}
+
+function compactionStatus(
+  compaction: CompactionState,
+  turn: TurnState | undefined,
+): OrchestrationV2TurnItemStatus {
+  if (compaction.settled === null) {
+    return turn?.settledAt != null ? "interrupted" : "running";
+  }
+  switch (compaction.settled.outcome) {
+    case "completed":
+      return "completed";
+    case "failed":
+      return "failed";
+    case "interrupted":
+      return "interrupted";
+    default:
+      return "cancelled";
+  }
 }
 
 export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadProjection {
   const { turns, calls, slots, models, abandonedRuns, sessionError, firstAt, lastAt } = readSession(
     session.lines,
+    session.resolvedValues,
   );
   const threadId = ThreadId.make(session.sessionId);
   const now = lastAt ?? DateTime.makeUnsafe(0);
@@ -541,15 +700,40 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
     const source = outputSource(call)?.settled;
     return (
       source?.output ??
-      source?.outputRef?.preview ??
+      resolveRef(source?.outputRef, session.resolvedValues) ??
       call.settled.error?.message ??
       call.inputError?.message
     );
   };
 
+  // eve's client hides an abandoned call and the work of an abandoned run (including nested calls).
+  const hiddenCall = (call: CallState): boolean => {
+    const seen = new Set<string>();
+    let current: CallState | undefined = call;
+    while (current !== undefined && !seen.has(current.callId)) {
+      seen.add(current.callId);
+      if (
+        current.settled?.outcome === "abandoned" ||
+        (current.runId !== null && abandonedRuns.has(current.runId))
+      ) {
+        return true;
+      }
+      current = current.parentCallId === null ? undefined : calls.get(current.parentCallId);
+    }
+    return false;
+  };
+
+  const renderedCall = (call: CallState): boolean =>
+    call.capability.kind !== "control" && call.capability.hidden !== true && !hiddenCall(call);
+
   const callItem = (call: CallState): OrchestrationV2TurnItem => {
     const settled = call.settled;
     const output = outputOf(call);
+    const parent = call.parentCallId === null ? undefined : calls.get(call.parentCallId);
+    const parentItemId =
+      parent !== undefined && renderedCall(parent)
+        ? TurnItemId.make(`call:${parent.callId}`)
+        : null;
     const common = {
       ...base(
         `call:${call.callId}`,
@@ -558,6 +742,7 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
         call.startedAt ?? call.requestedAt,
         settled?.at ?? null,
       ),
+      parentItemId,
       // eve's own `callLabel`.
       title: settled?.label ?? call.capability.label ?? eveDisplayTitle(call.capability.name),
       ...(settled?.outcome === "rejected" ? { toolNonExecutionKind: "declined" } : {}),
@@ -599,7 +784,7 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
         return {
           ...common,
           type: "dynamic_tool",
-          toolName: call.capability.name,
+          toolName: call.capability.name.trim() || null,
           input: call.input,
           ...(output === undefined ? {} : { output }),
         };
@@ -613,13 +798,14 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
     const optionId = stringField(response, "optionId");
     const answer =
       stringField(response, "text") ?? options.find((option) => option.id === optionId)?.label;
+    const turn = turns.get(question.turnId);
     return {
       ...base(
         id,
         question.turnId,
-        interactionStatus(question),
+        interactionStatus(question, turn),
         question.openedAt,
-        question.settled?.at ?? null,
+        question.settled?.at ?? turn?.settledAt ?? null,
       ),
       type: "user_input_request",
       requestId: RuntimeRequestId.make(questionId),
@@ -651,10 +837,6 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
     };
   };
 
-  // eve's client hides an abandoned call and the work of an abandoned run.
-  const hiddenCall = (call: CallState) =>
-    call.settled?.outcome === "abandoned" || (call.runId !== null && abandonedRuns.has(call.runId));
-
   // As Claude's adapter does for TaskCreate, TaskUpdate and TaskList: each call keeps its own row,
   // and one task list per turn shows the latest list, placed where the first change landed.
   const taskListByTurn = new Map<
@@ -663,7 +845,7 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
   >();
   for (const slot of slots) {
     if (slot.kind !== "call" || hiddenCall(slot.call)) continue;
-    const steps = taskSteps(slot.call);
+    const steps = taskSteps(slot.call, outputOf(slot.call));
     const at = slot.call.settled?.at;
     if (steps === null || at === undefined) continue;
     const existing = taskListByTurn.get(slot.call.turnId);
@@ -675,11 +857,156 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
     }
   }
 
+  const importedItems = (
+    deliveryId: string,
+    index: number,
+    message: ImportedMessage,
+    at: Utc,
+  ): ReadonlyArray<OrchestrationV2TurnItem> => {
+    const prefix = `imported:${deliveryId}:${index}`;
+    if (message.role === "user") {
+      const text =
+        message.text.trim() !== ""
+          ? message.text
+          : (message.parts ?? [])
+              .flatMap((part) =>
+                !isUnknownUnionMember(part) && part.type === "text" ? [part.text] : [],
+              )
+              .join("\n");
+      if (text.trim() === "") return [];
+      return [
+        {
+          ...base(prefix, null, "completed", at, at),
+          type: "user_message",
+          createdBy: "user",
+          creationSource: "web",
+          messageId: MessageId.make(prefix),
+          inputIntent: "turn_start",
+          text,
+          attachments: [],
+        },
+      ];
+    }
+    if (message.role !== "assistant") return [];
+    const parts = message.parts;
+    if (parts !== undefined && parts.length > 0) {
+      const result: Array<OrchestrationV2TurnItem> = [];
+      let lastTextIndex = -1;
+      for (const [partIndex, part] of parts.entries()) {
+        if (!isUnknownUnionMember(part) && part.type === "text" && part.text.trim() !== "") {
+          lastTextIndex = partIndex;
+        }
+      }
+      for (const [partIndex, part] of parts.entries()) {
+        if (isUnknownUnionMember(part)) continue;
+        const partId = `${prefix}:part:${partIndex}`;
+        if (part.type === "text") {
+          if (part.text.trim() === "") continue;
+          result.push({
+            ...base(partId, null, "completed", at, at),
+            type: "assistant_message",
+            ...(partIndex === lastTextIndex ? { phase: "final_answer" as const } : {}),
+            messageId: MessageId.make(partId),
+            text: part.text,
+            streaming: false,
+          });
+          continue;
+        }
+        if (part.type === "tool") {
+          const input = part.input ?? {};
+          const output = part.error ?? part.output;
+          const bash = part.name === "bash" ? decodeBashOutput(part.output) : Option.none();
+          const status: OrchestrationV2TurnItemStatus =
+            part.error !== undefined || (Option.isSome(bash) && bash.value.exitCode !== 0)
+              ? "failed"
+              : "completed";
+          const common = {
+            ...base(partId, null, status, at, at),
+            title: eveDisplayTitle(part.name),
+          };
+          if (part.name === "bash") {
+            result.push({
+              ...common,
+              type: "command_execution",
+              input: stringField(input, "command") ?? stableJson(input),
+              ...Option.match(bash, {
+                onNone: () => (output === undefined ? {} : { output: stableJson(output) }),
+                onSome: ({ stdout, stderr, exitCode }) => ({ output: stdout + stderr, exitCode }),
+              }),
+            });
+          } else if (part.name === "write_file") {
+            const content = stringField(input, "content");
+            result.push({
+              ...common,
+              type: "file_change",
+              fileName: stringField(input, "filePath") ?? part.name,
+              ...(content === undefined ? {} : { newStr: content }),
+            });
+          } else {
+            result.push({
+              ...common,
+              type: "dynamic_tool",
+              toolName: part.name.trim() || null,
+              input,
+              ...(output === undefined ? {} : { output }),
+            });
+          }
+        }
+      }
+      if (result.length > 0) return result;
+    }
+    if (message.text.trim() === "") return [];
+    return [
+      {
+        ...base(prefix, null, "completed", at, at),
+        type: "assistant_message",
+        phase: "final_answer",
+        messageId: MessageId.make(prefix),
+        text: message.text,
+        streaming: false,
+      },
+    ];
+  };
+
+  const guestContextFor = (
+    messageId: MessageId,
+    text: string,
+    principal: DeliveryPrincipal | undefined,
+  ) => {
+    if (
+      principal === undefined ||
+      principal.type !== "user" ||
+      session.viewerPrincipalId === undefined ||
+      principal.id === session.viewerPrincipalId
+    ) {
+      return undefined;
+    }
+    const rawName = session.principalNames?.[principal.id]?.trim() || principal.id.trim();
+    const name = rawName.slice(0, GUEST_NAME_MAX_LENGTH).trim();
+    if (name === "") return undefined;
+    return {
+      version: 1 as const,
+      guest: {
+        guestMessageId: GuestMessageId.make(messageId),
+        name,
+        text: text.slice(0, GUEST_MESSAGE_MAX_LENGTH),
+      },
+      records: [],
+    };
+  };
+
   const items: Array<OrchestrationV2TurnItem> = [];
   for (const slot of slots) {
     if (slot.kind === "call" && hiddenCall(slot.call)) continue;
     switch (slot.kind) {
-      case "user":
+      case "imported":
+        items.push(...importedItems(slot.deliveryId, slot.index, slot.message, slot.at));
+        break;
+      case "user": {
+        const turn = turns.get(slot.turnId);
+        const context = slot.byAgent
+          ? undefined
+          : guestContextFor(slot.messageId, slot.text, slot.principal);
         items.push({
           ...base(`user:${slot.messageId}`, slot.turnId, "completed", slot.at, slot.at),
           type: "user_message",
@@ -687,12 +1014,15 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
           ...(slot.byAgent
             ? { createdBy: "agent", creationSource: "provider" }
             : { createdBy: "user", creationSource: "web" }),
+          ...(context === undefined ? {} : { context }),
+          ...(!slot.steer && turn?.freshContext ? { freshContext: true } : {}),
           messageId: slot.messageId,
           inputIntent: slot.steer ? "steer" : "turn_start",
           text: slot.text,
           attachments: [],
         });
         break;
+      }
       case "part": {
         const { part } = slot;
         const turn = turns.get(part.turnId);
@@ -749,22 +1079,50 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
         break;
       }
       case "question":
+        if (slot.question.call !== null && hiddenCall(slot.question.call)) break;
         items.push(questionItem(`question:${slot.question.interactionId}`, slot.question));
         break;
       case "approval": {
         const { approval } = slot;
+        if (approval.call !== null && hiddenCall(approval.call)) break;
+        const turn = turns.get(approval.turnId);
         items.push({
           ...base(
             `approval:${approval.interactionId}`,
             approval.turnId,
-            interactionStatus(approval),
+            interactionStatus(approval, turn),
             approval.openedAt,
-            approval.settled?.at ?? null,
+            approval.settled?.at ?? turn?.settledAt ?? null,
           ),
           type: "approval_request",
           requestId: RuntimeRequestId.make(approval.interactionId),
           requestKind: eveRequestKind(approval.call),
           prompt: approval.request.prompt,
+        });
+        break;
+      }
+      case "compaction": {
+        const { compaction } = slot;
+        const turn = compaction.turnId === null ? undefined : turns.get(compaction.turnId);
+        const beforeTokenCount =
+          compaction.beforeTokenCount !== undefined &&
+          Number.isInteger(compaction.beforeTokenCount) &&
+          compaction.beforeTokenCount >= 0
+            ? compaction.beforeTokenCount
+            : undefined;
+        const summary = compaction.settled?.error?.message?.trim() || undefined;
+        items.push({
+          ...base(
+            `compaction:${compaction.changeId}`,
+            compaction.turnId,
+            compactionStatus(compaction, turn),
+            compaction.startedAt,
+            compaction.settled?.at ?? turn?.settledAt ?? null,
+          ),
+          type: "compaction",
+          driver: EVE_DRIVER,
+          ...(beforeTokenCount === undefined ? {} : { beforeTokenCount }),
+          ...(summary === undefined ? {} : { summary }),
         });
         break;
       }
@@ -815,6 +1173,7 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
     userMessageId: turn.userMessageId ?? MessageId.make(turn.turnId),
     rootNodeId: null,
     activeAttemptId: null,
+    ...(turn.freshContext ? { freshContext: true } : {}),
     status: turn.status,
     requestedAt: turn.startedAt,
     startedAt: turn.startedAt,

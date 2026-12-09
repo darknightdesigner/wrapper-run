@@ -359,4 +359,351 @@ describe("eveThreadProjection", () => {
     ]);
     expect(projection.runs.map((run) => run.status)).toEqual(["running"]);
   });
+
+  it("draws imported history messages and tool parts before the turn's prompt", () => {
+    const at = "2026-12-06T06:26:00.000Z";
+    const projection = eveThreadProjection({
+      sessionId: "imported-history",
+      title: "branched",
+      lines: decodeEveStreamLines([
+        {
+          at,
+          facts: [
+            { type: "turn.started", data: { turnId: "turn_0", follows: null } },
+            {
+              type: "delivery.consumed",
+              data: {
+                deliveryId: "d1",
+                turnId: "turn_0",
+                parts: [{ kind: "text", text: "Continue from there" }],
+                history: [
+                  { id: "branch-0", role: "user", text: "Check today's date" },
+                  {
+                    id: "branch-1",
+                    role: "assistant",
+                    text: "It is Dec 6.",
+                    parts: [
+                      {
+                        type: "tool",
+                        name: "bash",
+                        input: { command: "date -u +%Y-%m-%d" },
+                        output: { exitCode: 0, stdout: "2026-12-06\n", stderr: "" },
+                      },
+                      {
+                        type: "tool",
+                        name: "read_file",
+                        input: { path: "missing.txt" },
+                        error: "File not found",
+                      },
+                      { type: "text", text: "It is Dec 6." },
+                    ],
+                  },
+                ],
+              },
+            },
+            { type: "turn.settled", data: { turnId: "turn_0", outcome: "completed" } },
+          ],
+        },
+      ]),
+    });
+
+    expect(() => encodeProjection(projection)).not.toThrow();
+    expect(projection.turnItems.map((item) => [item.type, item.status])).toEqual([
+      ["user_message", "completed"],
+      ["command_execution", "completed"],
+      ["dynamic_tool", "failed"],
+      ["assistant_message", "completed"],
+      ["user_message", "completed"],
+    ]);
+    expect(projection.turnItems[0]?.runId).toBeNull();
+    expect(projection.turnItems[4]?.type === "user_message" && projection.turnItems[4].text).toBe(
+      "Continue from there",
+    );
+  });
+
+  it("maps context compaction and freshContext after a clear", () => {
+    const at = "2026-12-06T06:26:00.000Z";
+    const projection = eveThreadProjection({
+      sessionId: "context-changes",
+      title: "context",
+      lines: decodeEveStreamLines([
+        {
+          at,
+          facts: [
+            { type: "turn.started", data: { turnId: "turn_0", follows: null } },
+            {
+              type: "delivery.consumed",
+              data: {
+                deliveryId: "d0",
+                turnId: "turn_0",
+                parts: [{ kind: "text", text: "First" }],
+              },
+            },
+            {
+              type: "context.started",
+              data: {
+                changeId: "change_0",
+                kind: "compaction",
+                turnId: "turn_0",
+                trigger: { inputTokens: 92_000 },
+              },
+            },
+            {
+              type: "context.settled",
+              data: { changeId: "change_0", kind: "compaction", outcome: "completed" },
+            },
+            { type: "turn.settled", data: { turnId: "turn_0", outcome: "completed" } },
+            { type: "turn.started", data: { turnId: "turn_1", follows: null } },
+            {
+              type: "delivery.consumed",
+              data: {
+                deliveryId: "d1",
+                turnId: "turn_1",
+                parts: [{ kind: "text", text: "After clear" }],
+              },
+            },
+            { type: "turn.settled", data: { turnId: "turn_1", outcome: "completed" } },
+          ],
+        },
+      ]),
+    });
+
+    expect(() => encodeProjection(projection)).not.toThrow();
+    const compaction = projection.turnItems.find((item) => item.type === "compaction");
+    expect(compaction).toMatchObject({
+      type: "compaction",
+      status: "completed",
+      beforeTokenCount: 92_000,
+    });
+    expect(projection.runs.map((run) => run.freshContext)).toEqual([undefined, true]);
+    const userMessages = projection.turnItems.filter((item) => item.type === "user_message");
+    expect(userMessages.map((item) => item.freshContext)).toEqual([undefined, true]);
+  });
+
+  it("attributes messages from another principal, resolves value refs, and nests child calls", () => {
+    const at = "2026-12-06T06:26:00.000Z";
+    const projection = eveThreadProjection({
+      sessionId: "multi-user-and-refs",
+      title: "shared",
+      viewerPrincipalId: "user_me",
+      principalNames: { user_teammate: "Alex" },
+      resolvedValues: {
+        "ref:input": { query: "full input" },
+        "ref:output": { rows: [1, 2, 3] },
+        "ref:reply": "Full resolved reply text.",
+      },
+      lines: decodeEveStreamLines([
+        {
+          at,
+          facts: [
+            {
+              type: "delivery.admitted",
+              data: { deliveryId: "d_me", principal: { id: "user_me", type: "user" } },
+            },
+            {
+              type: "delivery.admitted",
+              data: { deliveryId: "d_alex", principal: { id: "user_teammate", type: "user" } },
+            },
+            { type: "turn.started", data: { turnId: "turn_0", follows: null } },
+            {
+              type: "delivery.consumed",
+              data: { deliveryId: "d_me", turnId: "turn_0", parts: [{ kind: "text", text: "Hi" }] },
+            },
+            {
+              type: "delivery.consumed",
+              data: {
+                deliveryId: "d_alex",
+                turnId: "turn_0",
+                parts: [{ kind: "text", text: "Check this too" }],
+              },
+            },
+            {
+              type: "call.requested",
+              data: {
+                callId: "c_parent",
+                owner: { runId: "run_0" },
+                capability: { kind: "tool", name: "outer_tool" },
+                inputRef: { ref: "ref:input", preview: "short" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "call.requested",
+              data: {
+                callId: "c_nested",
+                owner: { callId: "c_parent" },
+                capability: { kind: "tool", name: "inner_tool" },
+                input: { ok: true },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "call.settled",
+              data: {
+                callId: "c_parent",
+                outcome: "completed",
+                outputRef: { ref: "ref:output", preview: "short out" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "content.completed",
+              data: {
+                partId: "p1",
+                runId: "run_0",
+                kind: "text",
+                phase: "reply",
+                valueRef: { ref: "ref:reply", preview: "short reply" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            { type: "turn.settled", data: { turnId: "turn_0", outcome: "completed" } },
+          ],
+        },
+      ]),
+    });
+
+    expect(() => encodeProjection(projection)).not.toThrow();
+    const users = projection.turnItems.filter((item) => item.type === "user_message");
+    expect(users[0]?.context).toBeUndefined();
+    expect(users[1]?.context?.guest).toMatchObject({ name: "Alex", text: "Check this too" });
+
+    const tools = projection.turnItems.filter((item) => item.type === "dynamic_tool");
+    expect(tools[0]).toMatchObject({
+      input: { query: "full input" },
+      output: { rows: [1, 2, 3] },
+      parentItemId: null,
+    });
+    expect(tools[1]?.parentItemId).toBe("call:c_parent");
+
+    const reply = projection.turnItems.find((item) => item.type === "assistant_message");
+    expect(reply?.text).toBe("Full resolved reply text.");
+  });
+
+  it("handles kindless deltas, abandoned approvals/nested calls, save_file approval kind, and turn-ended open items", () => {
+    const at = "2026-12-06T06:26:00.000Z";
+    const streaming = eveThreadProjection({
+      sessionId: "edge-cases-streaming",
+      title: "edges",
+      lines: decodeEveStreamLines([
+        {
+          at,
+          facts: [
+            { type: "turn.started", data: { turnId: "turn_0", follows: null } },
+            {
+              type: "delivery.consumed",
+              data: {
+                deliveryId: "d0",
+                turnId: "turn_0",
+                parts: [{ kind: "text", text: "Save it" }],
+              },
+            },
+          ],
+        },
+        { progress: { type: "content.delta", data: { partId: "orphan", delta: "ignored" } } },
+        {
+          progress: {
+            type: "content.delta",
+            data: { partId: "r1", kind: "reasoning", delta: "First " },
+          },
+        },
+        { progress: { type: "content.delta", data: { partId: "r1", delta: "second" } } },
+      ]),
+    });
+
+    expect(() => encodeProjection(streaming)).not.toThrow();
+    expect(streaming.turnItems.filter((item) => item.type === "assistant_message")).toEqual([]);
+    expect(streaming.turnItems.filter((item) => item.type === "reasoning")).toMatchObject([
+      { text: "First second", streaming: true },
+    ]);
+
+    const projection = eveThreadProjection({
+      sessionId: "edge-cases",
+      title: "edges",
+      lines: decodeEveStreamLines([
+        {
+          at,
+          facts: [
+            { type: "turn.started", data: { turnId: "turn_0", follows: null } },
+            {
+              type: "delivery.consumed",
+              data: {
+                deliveryId: "d0",
+                turnId: "turn_0",
+                parts: [{ kind: "text", text: "Save it" }],
+              },
+            },
+            {
+              type: "context.started",
+              data: { changeId: "change_open", kind: "compaction", turnId: "turn_0" },
+            },
+            {
+              type: "call.requested",
+              data: {
+                callId: "c_abandoned",
+                owner: { runId: "run_abandoned" },
+                capability: { kind: "tool", name: "save_file" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "call.requested",
+              data: {
+                callId: "c_abandoned_child",
+                owner: { callId: "c_abandoned" },
+                capability: { kind: "tool", name: "inner_tool" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "interaction.opened",
+              data: {
+                interactionId: "i_abandoned",
+                subject: { callId: "c_abandoned" },
+                request: { kind: "approval", prompt: "Approve abandoned?" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "model.settled",
+              data: { runId: "run_abandoned", outcome: "abandoned" },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "call.requested",
+              data: {
+                callId: "c_save",
+                owner: { runId: "run_ok" },
+                capability: { kind: "tool", name: "save_file" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            {
+              type: "interaction.opened",
+              data: {
+                interactionId: "i_save",
+                subject: { callId: "c_save" },
+                request: { kind: "approval", prompt: "Approve Save file?" },
+              },
+              scope: { turnId: "turn_0" },
+            },
+            { type: "turn.settled", data: { turnId: "turn_0", outcome: "cancelled" } },
+          ],
+        },
+      ]),
+    });
+
+    expect(() => encodeProjection(projection)).not.toThrow();
+    expect(projection.turnItems.filter((item) => item.type === "dynamic_tool")).toHaveLength(1);
+    expect(projection.turnItems.find((item) => item.type === "compaction")?.status).toBe(
+      "interrupted",
+    );
+    const approvals = projection.turnItems.filter((item) => item.type === "approval_request");
+    expect(approvals).toHaveLength(1);
+    expect(approvals[0]).toMatchObject({
+      requestId: "i_save",
+      requestKind: "file-change",
+      status: "interrupted",
+    });
+  });
 });

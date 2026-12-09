@@ -15,7 +15,48 @@ const ignored = <const Type extends string>(type: Type) => fact(type, Schema.Unk
 const ErrorInfo = Schema.Struct({ code: Schema.String, message: Schema.String });
 
 /** A value too large for the stream, published separately. */
-const ValueReference = Schema.Struct({ preview: Schema.optional(Schema.String) });
+const ValueReference = Schema.Struct({
+  ref: Schema.optional(Schema.String),
+  mediaType: Schema.optional(Schema.String),
+  size: Schema.optional(Schema.Number),
+  preview: Schema.optional(Schema.String),
+  withheld: Schema.optional(Schema.Boolean),
+});
+
+const Principal = Schema.Struct({
+  id: Schema.String,
+  type: Schema.String,
+  issuer: Schema.optional(Schema.String),
+});
+
+const ImportedPart = ForwardCompatibleUnion(
+  [
+    Schema.Struct({ type: Schema.Literal("text"), text: Schema.String }),
+    Schema.Struct({
+      type: Schema.Literal("tool"),
+      name: Schema.String,
+      input: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+      output: Schema.optional(Schema.Unknown),
+      error: Schema.optional(Schema.String),
+    }),
+    Schema.Struct({
+      type: Schema.Literal("file"),
+      mediaType: Schema.String,
+      filename: Schema.optional(Schema.String),
+      size: Schema.optional(Schema.Number),
+      url: Schema.optional(Schema.String),
+      unavailable: Schema.optional(Schema.Boolean),
+    }),
+  ],
+  "type",
+);
+
+const ImportedMessage = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  role: Schema.String,
+  text: Schema.String,
+  parts: Schema.optional(Schema.Array(ImportedPart)),
+});
 
 const EveFact = ForwardCompatibleUnion(
   [
@@ -32,6 +73,7 @@ const EveFact = ForwardCompatibleUnion(
       "delivery.admitted",
       Schema.Struct({
         deliveryId: Schema.String,
+        principal: Schema.optional(Principal),
         source: Schema.optional(
           Schema.Struct({
             channel: Schema.optional(Schema.String),
@@ -51,7 +93,7 @@ const EveFact = ForwardCompatibleUnion(
             Schema.Struct({ kind: Schema.String }),
           ]),
         ),
-        history: Schema.optional(Schema.Array(Schema.Unknown)),
+        history: Schema.optional(Schema.Array(ImportedMessage)),
       }),
     ),
     ignored("delivery.settled"),
@@ -79,8 +121,24 @@ const EveFact = ForwardCompatibleUnion(
     fact("model.started", Schema.Struct({ runId: Schema.String, modelId: Schema.String })),
     ignored("model.retried"),
     fact("model.settled", Schema.Struct({ runId: Schema.String, outcome: Schema.String })),
-    ignored("context.started"),
-    ignored("context.settled"),
+    fact(
+      "context.started",
+      Schema.Struct({
+        changeId: Schema.String,
+        kind: Schema.String,
+        turnId: Schema.optional(Schema.String),
+        trigger: Schema.optional(Schema.Struct({ inputTokens: Schema.Number })),
+      }),
+    ),
+    fact(
+      "context.settled",
+      Schema.Struct({
+        changeId: Schema.String,
+        kind: Schema.String,
+        outcome: Schema.String,
+        error: Schema.optional(ErrorInfo),
+      }),
+    ),
     fact(
       "content.completed",
       Schema.Struct({
