@@ -1277,7 +1277,7 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
 
 const CREDENTIAL_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/giu, "$1 <redacted>"],
-  [/([a-z][a-z0-9+.-]*:\/\/)([^/\s:@]+):([^/\s@]+)@/giu, "$1$2:<redacted>@"],
+  [/:\/\/([^/\s:@]+):([^/\s@]+)@/gu, "://$1:<redacted>@"],
   [
     /([?&](?:token|access_token|api_key|apikey|key|secret|password|auth|wsTicket|dpop)=)[^&\s#]+/giu,
     "$1<redacted>",
