@@ -1132,7 +1132,10 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
           compaction.beforeTokenCount >= 0
             ? compaction.beforeTokenCount
             : undefined;
-        const summary = compaction.settled?.error?.message?.trim() || undefined;
+        const rawSummary = compaction.settled?.error?.message;
+        const summary = rawSummary
+          ? redactErrorCredentials(rawSummary).trim() || undefined
+          : undefined;
         items.push({
           ...base(
             `compaction:${compaction.changeId}`,
@@ -1277,10 +1280,14 @@ export function eveThreadProjection(session: EveSession): OrchestrationV2ThreadP
 
 const CREDENTIAL_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/giu, "$1 <redacted>"],
-  [/:\/\/([^/\s:@]+):([^/\s@]+)@/gu, "://$1:<redacted>@"],
+  [/:\/\/([^/\s:@]*):([^/\s@]+)@/gu, "://$1:<redacted>@"],
   [
     /([?&](?:token|access_token|api_key|apikey|key|secret|password|auth|wsTicket|dpop)=)[^&\s#]+/giu,
     "$1<redacted>",
+  ],
+  [
+    /\b((?:x-)?api[-_]?key|authorization|access[-_]?token|secret|password)(\s*[:=]\s*)(?!<redacted>)(?!(?:Bearer|Basic)\s)[^\s,;'"`]+/giu,
+    "$1$2<redacted>",
   ],
   [
     /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,})\b/gu,

@@ -807,6 +807,22 @@ describe("eveThreadProjection", () => {
               scope: { turnId: "turn_0" },
             },
             {
+              type: "context.started",
+              data: { changeId: "change_fail", kind: "compaction", turnId: "turn_0" },
+            },
+            {
+              type: "context.settled",
+              data: {
+                changeId: "change_fail",
+                kind: "compaction",
+                outcome: "failed",
+                error: {
+                  code: "COMPACT_ERR",
+                  message: "Compact failed: Bearer secret_token_99999",
+                },
+              },
+            },
+            {
               type: "turn.settled",
               data: {
                 turnId: "turn_0",
@@ -814,7 +830,7 @@ describe("eveThreadProjection", () => {
                 error: {
                   code: "AUTH_ERR",
                   message:
-                    "Failed with Bearer secret_token_12345 and sk-abcdefghijklmnop at https://user:pass@example.com?api_key=xyz",
+                    "Failed with Bearer secret_token_12345, api-key: secret123456, sk-abcdefghijklmnop, https://:hunter2@example.com, https://user:pass@example.com?api_key=xyz",
                 },
               },
             },
@@ -832,9 +848,13 @@ describe("eveThreadProjection", () => {
     ]);
     const fileChange = projection.turnItems.find((item) => item.type === "file_change");
     expect(fileChange?.type === "file_change" && fileChange.newStr).toBe("");
+    const compaction = projection.turnItems.find((item) => item.type === "compaction");
+    expect(compaction?.type === "compaction" && compaction.summary).toBe(
+      "Compact failed: Bearer <redacted>",
+    );
     const err = projection.turnItems.find((item) => item.type === "error");
     expect(err?.type === "error" && err.failure.message).toBe(
-      "Failed with Bearer <redacted> and <redacted> at https://user:<redacted>@example.com?api_key=<redacted>",
+      "Failed with Bearer <redacted>, api-key: <redacted>, <redacted>, https://:<redacted>@example.com, https://user:<redacted>@example.com?api_key=<redacted>",
     );
     expect(() =>
       decodeEveStreamLines([
