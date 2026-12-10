@@ -8,7 +8,6 @@ import { APP_BASE_NAME, APP_DISPLAY_NAME, DESKTOP_DOWNLOAD_URL } from "~/brandin
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { isElectron } from "../env";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
-import { useRelayEnvironmentDiscovery } from "../state/environments";
 import { InstallT3Commands } from "./InstallT3Commands";
 import { useWrapperAuth } from "./auth/WrapperAuthContext";
 import { CloudEnvironmentConnectRows } from "./cloud/CloudEnvironmentConnectList";
@@ -69,13 +68,9 @@ export function HostedEmptyState() {
 
 function T3ConnectSteps() {
   const { isLoaded, isSignedIn, signIn } = useWrapperAuth();
-  // Adding the first computer unmounts this screen. Wait for all health checks
-  // so every compatible registration is queued before that happens.
-  const [autoAddedComputers] = useState(() => new Set<EnvironmentId>());
+  // The connection runtime adds compatible computers by itself, which unmounts this screen.
+  // A checkbox adds one it left out: a computer removed on this device earlier.
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<EnvironmentId>>(() => new Set());
-  const discovered = [...useRelayEnvironmentDiscovery().environments.values()];
-  const discoverySettled =
-    discovered.length > 0 && discovered.every(({ availability }) => availability !== "checking");
   return (
     <>
       <SetupStep number={1}>
@@ -99,7 +94,6 @@ function T3ConnectSteps() {
               savedEnvironments={[]}
               refreshWhileEmpty
               selection={{
-                ...(discoverySettled ? { autoSelectedComputers: autoAddedComputers } : {}),
                 selectedIds,
                 onChange: (environmentId, selected) =>
                   setSelectedIds((current) => {
