@@ -15,9 +15,15 @@ This directory tracks daily upstream scans and selective provider ports from `pi
 3. **Skill governance:** `.agents/skills/upstream-t3-port/SKILL.md` changes only through reviewed pull requests.
 4. **Unrecorded scans vs durable audit runs:** Running `scan.ts` without `--record-log` (including the daily GitHub Actions triage workflow) does not modify `log.jsonl`, `runs/`, or `state.json`, though local Git runs fetch upstream objects into `refs/remotes/upstream/*`. Durable audit updates happen inside a reviewed port PR by running `scan.ts --record-log` per `.agents/skills/upstream-t3-port/SKILL.md`, which appends a JSON summary line to `docs/upstream-ports/log.jsonl`, writes a non-overwriting Markdown report under `docs/upstream-ports/runs/`, and advances `docs/upstream-ports/state.json`.
 
+5. **Names and links are renamed at bundle time, not in source:** Upstream's "T3 Code" copy and links stay as written and are renamed while the web app, desktop app and server (which is also the `t3` command) are bundled. Never hand-rename them in a port. See [wrapper-brand.md](./wrapper-brand.md) for the rule table, the hand edits, and what to do when its guard test fails after a merge.
+
 ## Running read-only scans locally
 
 ```bash
 node scripts/upstream-t3-port/scan.ts --markdown
 node scripts/upstream-t3-port/scan.ts --json --max 500
 ```
+
+## Running the test suite during a sync
+
+Point Git at an empty global config first, for example `GIT_CONFIG_GLOBAL=$(mktemp) vp test run`. Some upstream server tests write hooks into `git rev-parse --git-path hooks`, which follows a global `core.hooksPath`; without this they overwrite the machine's own global hooks.

@@ -63,7 +63,7 @@ jobs:
           (cd apps/server && vp test run src/project/quietProjectGit.test.ts src/project/ManagedProjectFolders.test.ts src/project/ProjectService.test.ts src/telemetry/AnalyticsService.test.ts)
           (cd apps/web && vp test run --project unit src/cloud/publicConfig.test.ts)
           (cd packages/shared && vp test run src/providerAuthReturnUrl.test.ts src/codexAuthHandoff.test.ts)
-          (cd scripts && vp test run upstream-t3-port/classifier.test.ts lib/public-config.test.ts)
+          (cd scripts && vp test run upstream-t3-port/classifier.test.ts lib/public-config.test.ts lib/wrapper-brand.test.ts)
 
   typecheck_build:
     name: Wrapper Typecheck & Build

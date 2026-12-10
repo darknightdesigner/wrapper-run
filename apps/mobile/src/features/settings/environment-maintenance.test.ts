@@ -66,7 +66,7 @@ describe("environment release checks", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url === "https://github.com/pingdotgg/t3code/releases.atom"
+        url === "https://github.com/darknightdesigner/wrapper-run/releases.atom"
           ? feed(
               "desktop-preview",
               "v1.0.0-preview.20260924.3",
